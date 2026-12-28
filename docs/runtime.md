@@ -2,23 +2,23 @@
 
 ## Build and deployment
 
-The worker is `core/GameFlowStudio.Runtime/GameFlowStudio.Runtime.csproj`, a `net10.0-windows` executable with no WPF, WebView2, or React dependency. Desktop has a build-only project reference so the worker is built alongside it. Desktop publish additionally publishes Runtime for the same RID and copies its executable and dependencies beside `GameFlowStudio.Desktop.exe`.
+The worker is `core/GameFlowStudio.Runtime/GameFlowStudio.Runtime.csproj`, a `net10.0-windows` executable with no WPF, WebView2, or React dependency. Desktop has a build-only project reference so the worker is built alongside it. Desktop publish additionally publishes Runtime for the same RID and copies its executable and dependencies beside `OpenScriptStudio.Desktop.exe`.
 
-Runtime is published to a separate `Runtime/` subdirectory so its self-contained framework files cannot overwrite Desktop's WPF files. The installer harvests the published directory, including `Runtime/GameFlowStudio.Runtime.exe` and its dependencies. Desktop resolves the worker from `AppContext.BaseDirectory/Runtime`.
+Runtime is published to a separate `Runtime/` subdirectory so its self-contained framework files cannot overwrite Desktop's WPF files. The installer harvests the published directory, including `Runtime/OpenScriptStudio.Runtime.exe` and its dependencies. Desktop resolves the worker from `AppContext.BaseDirectory/Runtime`.
 
 ## Launch modes
 
 Desktop-managed workers are started in the current interactive user session with a private named pipe and token:
 
 ```text
-GameFlowStudio.Runtime.exe --managed --pipe <pipe-name> --token <random-token>
+OpenScriptStudio.Runtime.exe --managed --pipe <pipe-name> --token <random-token>
 ```
 
 Standalone mode loads the project and exits after printing its metadata. Add `--run` to validate and execute the selected script, then exit when it finishes. Ctrl+C requests cancellation and returns exit code 130:
 
 ```text
-GameFlowStudio.Runtime.exe --project "C:\path\project.gflow"
-GameFlowStudio.Runtime.exe --project "C:\path\project.gflow" --script 1 --run
+OpenScriptStudio.Runtime.exe --project "C:\path\project.gflow"
+OpenScriptStudio.Runtime.exe --project "C:\path\project.gflow" --script 1 --run
 ```
 
 Pipe mode requires both `--pipe` and `--token`. Without `--managed`, it is External Worker Mode: it accepts an authenticated client and stays alive until that client sends `shutdown`. An optional `--project` loads a snapshot before accepting clients; `--run` also starts the selected script. Standalone mode does not create a pipe. All modes use the existing storage, validator, and runner implementations.

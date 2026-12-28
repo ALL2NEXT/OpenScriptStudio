@@ -53,7 +53,7 @@ jobs:
           dotnet publish src/GameFlowStudio.Desktop/GameFlowStudio.Desktop.csproj
           -c Release -r win-x64 --self-contained true
           -p:PublishReadyToRun=false
-          -o "${{ runner.temp }}\GameFlowStudio-publish"
+          -o "${{ runner.temp }}\OpenScriptStudio-publish"
 
       - name: Read app version
         shell: pwsh
@@ -62,30 +62,30 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Unable to read the Desktop version.' }
           $version = $version.Trim()
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Unexpected Desktop version: $version" }
-          "GAMEFLOWSTUDIO_APP_VERSION=$version" >> $env:GITHUB_ENV
+          "OPENSCRIPTSTUDIO_APP_VERSION=$version" >> $env:GITHUB_ENV
 
       - name: Build installer
         shell: pwsh
         run: >-
           dotnet build installer/GameFlowStudio.Installer.wixproj
-          -c Release -p:AppVersion=${{ env.GAMEFLOWSTUDIO_APP_VERSION }}
-          -p:PublishDir="${{ runner.temp }}\GameFlowStudio-publish"
-          -p:OutputPath="${{ runner.temp }}\GameFlowStudio-installer"
+          -c Release -p:AppVersion=${{ env.OPENSCRIPTSTUDIO_APP_VERSION }}
+          -p:PublishDir="${{ runner.temp }}\OpenScriptStudio-publish"
+          -p:OutputPath="${{ runner.temp }}\OpenScriptStudio-installer"
 
       - name: Verify published files
         shell: pwsh
         run: |
-          $publish = Join-Path $env:RUNNER_TEMP 'GameFlowStudio-publish'
-          $installer = Join-Path $env:RUNNER_TEMP 'GameFlowStudio-installer'
+          $publish = Join-Path $env:RUNNER_TEMP 'OpenScriptStudio-publish'
+          $installer = Join-Path $env:RUNNER_TEMP 'OpenScriptStudio-installer'
           $required = @(
-            'GameFlowStudio.Desktop.exe',
-            'GameFlowStudio.Desktop.deps.json',
-            'GameFlowStudio.Desktop.runtimeconfig.json',
+            'OpenScriptStudio.Desktop.exe',
+            'OpenScriptStudio.Desktop.deps.json',
+            'OpenScriptStudio.Desktop.runtimeconfig.json',
             'EditorAssets/index.html',
-            'Runtime/GameFlowStudio.Runtime.exe',
-            'Runtime/GameFlowStudio.Runtime.dll',
-            'Runtime/GameFlowStudio.Runtime.deps.json',
-            'Runtime/GameFlowStudio.Runtime.runtimeconfig.json'
+            'Runtime/OpenScriptStudio.Runtime.exe',
+            'Runtime/OpenScriptStudio.Runtime.dll',
+            'Runtime/OpenScriptStudio.Runtime.deps.json',
+            'Runtime/OpenScriptStudio.Runtime.runtimeconfig.json'
           )
           foreach ($relativePath in $required) {
             $path = Join-Path $publish $relativePath
@@ -109,8 +109,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: GameFlowStudio-win-x64
+          name: OpenScriptStudio-win-x64
           path: |
-            ${{ runner.temp }}/GameFlowStudio-publish/**
-            ${{ runner.temp }}/GameFlowStudio-installer/*.msi
+            ${{ runner.temp }}/OpenScriptStudio-publish/**
+            ${{ runner.temp }}/OpenScriptStudio-installer/*.msi
           if-no-files-found: error

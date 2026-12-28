@@ -32,7 +32,7 @@ function Reset-ArtifactDirectory {
 }
 
 function Get-TestSigningCertificate {
-    $subject = 'CN=GameFlow Studio Test Publisher'
+    $subject = 'CN=OpenScript Studio Test Publisher'
     $certificate = Get-ChildItem Cert:\CurrentUser\My |
         Where-Object {
             $_.Subject -eq $subject -and
@@ -46,7 +46,7 @@ function Get-TestSigningCertificate {
         $certificate = New-SelfSignedCertificate `
             -Type CodeSigningCert `
             -Subject $subject `
-            -FriendlyName 'GameFlow Studio Local Test Signing' `
+            -FriendlyName 'OpenScript Studio Local Test Signing' `
             -CertStoreLocation Cert:\CurrentUser\My `
             -KeyAlgorithm RSA `
             -KeyLength 3072 `
@@ -121,7 +121,7 @@ if ($LASTEXITCODE -ne 0) { throw '.NET publish failed.' }
 $testCertificate = $null
 if ($TestSign) {
     $testCertificate = Get-TestSigningCertificate
-    $certificatePath = Join-Path $installerDirectory 'GameFlowStudio-TestPublisher.cer'
+    $certificatePath = Join-Path $installerDirectory 'OpenScriptStudio-TestPublisher.cer'
     Export-Certificate -Cert $testCertificate -FilePath $certificatePath -Force | Out-Null
     if ($TrustTestCertificate) {
         Import-Certificate -FilePath $certificatePath -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
@@ -129,7 +129,7 @@ if ($TestSign) {
     }
 
     Sign-TestFile `
-        -Path (Join-Path $publishDirectory 'GameFlowStudio.Desktop.exe') `
+        -Path (Join-Path $publishDirectory 'OpenScriptStudio.Desktop.exe') `
         -Certificate $testCertificate
 }
 

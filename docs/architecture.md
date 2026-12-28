@@ -1,4 +1,4 @@
-# GameFlow Studio architecture
+# OpenScript Studio architecture
 
 ## Project and process boundaries
 
@@ -40,7 +40,7 @@ Desktop owns editor windows, project dialogs, the pure-run window, window and co
 
 1. The editor sends its current workflow document to Desktop through the existing WebView2 bridge.
 2. Before validation and execution, Desktop writes a new temporary `.gflow` snapshot with the existing storage serializer. It does not pass a live model object across the process boundary.
-3. `RuntimeProcessManager` starts `Runtime/GameFlowStudio.Runtime.exe` in the current user session and connects to its private named pipe.
+3. `RuntimeProcessManager` starts `Runtime/OpenScriptStudio.Runtime.exe` in the current user session and connects to its private named pipe.
 4. Desktop negotiates the protocol version, asks Runtime to load the snapshot with the active script ID, and requests validation for that same script.
 5. Desktop sends `start_run` with a fresh `runId`. Runtime executes the unchanged WorkflowRunner and Automation implementations.
 6. Runtime sends state, node, progress, log, and terminal events. Desktop maps node IDs to React Flow status messages and renders the returned logs and state.

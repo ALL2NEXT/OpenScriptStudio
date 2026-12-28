@@ -4,7 +4,7 @@ using GameFlowStudio.Contracts.Enums;
 
 namespace GameFlowStudio.Contracts.Workflows;
 
-/// <summary>一个可保存和执行的 GameFlow 项目。</summary>
+/// <summary>一个可保存和执行的 OpenScript Studio 项目。</summary>
 public sealed class AutomationProject
 {
     public string SchemaVersion { get; set; } = "1.8";

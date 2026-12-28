@@ -1,7 +1,7 @@
 <Window x:Class="GameFlowStudio.Desktop.Views.HelpWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="使用帮助"
+        Title="OpenScript Studio 使用帮助"
         Width="980"
         Height="720"
         MinWidth="820"
@@ -144,7 +144,7 @@
                 BorderThickness="0,0,0,1"
                 Padding="22,16">
             <StackPanel>
-                <TextBlock Text="GameFlow Studio 使用帮助"
+                <TextBlock Text="OpenScript Studio 使用帮助"
                            FontSize="24"
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}"/>
@@ -309,7 +309,7 @@
                             <StackPanel>
                                 <TextBlock Style="{StaticResource CardTitleStyle}" Text="基于屏幕"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 记录虚拟桌面中的操作，鼠标坐标保存为绝对物理像素坐标。多显示器左侧或上方的屏幕可能产生负坐标。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• GameFlow Studio 自身窗口中的普通操作会被过滤，不写入录制结果。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• OpenScript Studio 自身窗口中的普通操作会被过滤，不写入录制结果。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 适合跨多个程序或不需要绑定某个窗口的流程。"/>
                             </StackPanel>
                         </Border>

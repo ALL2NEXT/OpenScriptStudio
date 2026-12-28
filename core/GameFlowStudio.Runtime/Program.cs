@@ -168,7 +168,7 @@ internal sealed record RuntimeLaunchArguments(
     string? ScriptId,
     bool StartImmediately)
 {
-    public const string Usage = "Usage: GameFlowStudio.Runtime.exe --project <file.gflow> [--script <id>] [--run] | --pipe <name> --token <token> [--managed] [--project <file.gflow>] [--script <id>] [--run]";
+    public const string Usage = "Usage: OpenScriptStudio.Runtime.exe --project <file.gflow> [--script <id>] [--run] | --pipe <name> --token <token> [--managed] [--project <file.gflow>] [--script <id>] [--run]";
 
     public static RuntimeLaunchArguments Parse(IReadOnlyList<string> args)
     {

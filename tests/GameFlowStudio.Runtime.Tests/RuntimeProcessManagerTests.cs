@@ -16,8 +16,8 @@ public sealed class RuntimeProcessManagerTests
     public async Task UnexpectedWorkerExitRestartsOwnedWorkerAndReportsInterruptedRun()
     {
         Assert.True(OperatingSystem.IsWindows(), "Runtime process management is a Windows integration test.");
-        var workerPath = Environment.GetEnvironmentVariable("GAMEFLOWSTUDIO_RUNTIME_PATH");
-        if (string.IsNullOrWhiteSpace(workerPath)) workerPath = Path.Combine(AppContext.BaseDirectory, "GameFlowStudio.Runtime.exe");
+        var workerPath = Environment.GetEnvironmentVariable("OPENSCRIPTSTUDIO_RUNTIME_PATH");
+        if (string.IsNullOrWhiteSpace(workerPath)) workerPath = Path.Combine(AppContext.BaseDirectory, "OpenScriptStudio.Runtime.exe");
         workerPath = Path.GetFullPath(workerPath);
         Assert.True(File.Exists(workerPath), $"Runtime worker was not copied to test output: {workerPath}");
 

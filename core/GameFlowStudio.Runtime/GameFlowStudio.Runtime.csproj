@@ -16,6 +16,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PlatformTarget>x64</PlatformTarget>
-    <AssemblyName>GameFlowStudio.Runtime</AssemblyName>
+    <AssemblyName>OpenScriptStudio.Runtime</AssemblyName>
+    <AssemblyTitle>OpenScript Studio Runtime</AssemblyTitle>
+    <Description>OpenScript Studio Runtime execution host</Description>
   </PropertyGroup>
 </Project>

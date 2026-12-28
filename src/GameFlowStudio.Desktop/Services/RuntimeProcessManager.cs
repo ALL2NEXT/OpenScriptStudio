@@ -186,14 +186,14 @@ public sealed class RuntimeProcessManager : IAsyncDisposable
                     delay = TimeSpan.FromMilliseconds(Math.Min(delay.TotalMilliseconds * 2, 2000));
                 }
             }
-            throw new TimeoutException("Timed out connecting to the GameFlowStudio Runtime worker.", lastError);
+                throw new TimeoutException("Timed out connecting to the OpenScript Studio Runtime worker.", lastError);
         }
         finally { _connectGate.Release(); }
     }
 
     private Process StartWorker()
     {
-        var executable = _workerExecutablePath ?? Path.Combine(AppContext.BaseDirectory, "Runtime", "GameFlowStudio.Runtime.exe");
+        var executable = _workerExecutablePath ?? Path.Combine(AppContext.BaseDirectory, "Runtime", "OpenScriptStudio.Runtime.exe");
         if (!File.Exists(executable))
             throw new FileNotFoundException("Runtime worker executable was not found beside Desktop.", executable);
         var startInfo = new ProcessStartInfo

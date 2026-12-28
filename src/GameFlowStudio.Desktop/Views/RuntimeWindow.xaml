@@ -1,7 +1,7 @@
 <Window x:Class="GameFlowStudio.Desktop.Views.RuntimeWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="运行" Width="360" Height="420" MinWidth="300" MinHeight="340"
+        Title="OpenScript Studio 运行器" Width="360" Height="420" MinWidth="300" MinHeight="340"
         Topmost="True" ShowInTaskbar="True" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen">
     <Grid Margin="10">

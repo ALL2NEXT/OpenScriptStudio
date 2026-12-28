@@ -1,10 +1,10 @@
 <div align="center">
 
-# GameFlow Studio
+# OpenScript Studio
 
-### Windows 可视化脚本 · 无代码桌面自动化 · 键鼠录制
+### 开放脚本编辑与运行平台 · 可视化编排 · 无代码自动化
 
-用流程图搭建自动化脚本，把键盘、鼠标、窗口和图像识别组合成可复用的 Windows 桌面自动化流程。
+用可视化流程图编辑和运行可复用的无代码脚本，把键鼠、窗口、图像识别、OCR 和程序操作组合成开放、易扩展的脚本工作流。
 
 [立即下载 v0.1.5](https://github.com/HanJason233/GameFlowStudio/releases/tag/v0.1.5) · [查看全部版本](https://github.com/HanJason233/GameFlowStudio/releases) · [浏览文档](docs/architecture.md)
 
@@ -12,13 +12,13 @@
 
 </div>
 
-GameFlow Studio 是一款 **Windows 可视化脚本工具** 和 **无代码桌面自动化工具**。通过拖拽节点、连接流程和填写参数，即可制作重复点击、表单填写、多窗口操作、键鼠回放和视觉判断脚本；运行时不需要 Node.js 服务。
+OpenScript Studio 是一款 **开放、通用的无代码脚本编辑与运行平台**。通过拖拽节点、连接流程和填写参数，即可制作重复点击、表单填写、多窗口操作、键鼠回放、视觉判断和程序控制脚本；运行时不需要 Node.js 服务。
 
 > 自动化脚本会真实控制当前 Windows 桌面。运行流程前，请确认鼠标、键盘和窗口操作不会影响未保存的数据。
 
 ## 30 秒开始制作可视化脚本
 
-1. 下载并运行 [Windows x64 MSI 安装包](https://github.com/HanJason233/GameFlowStudio/releases/download/v0.1.5/GameFlowStudio-0.1.5-win-x64.msi)。
+1. 从 [GitHub Releases](https://github.com/HanJason233/GameFlowStudio/releases/latest) 下载并运行最新的 Windows x64 MSI 安装包。
 2. 打开示例项目，或新建一个带有“开始”和“结束”节点的自动化流程。
 3. 从步骤面板添加节点、拖动连线，按 `F8` 运行，按 `F9` 暂停/继续，按 `F10` 停止。
 
@@ -79,7 +79,7 @@ GameFlow Studio 是一款 **Windows 可视化脚本工具** 和 **无代码桌�
 - 运行前检查开始/结束节点、孤立节点、参数、坐标、分支出口和非法环路。
 - 支持异步暂停、恢复、停止和防重复运行。
 - `.gflow` 项目保存采用临时文件、序列化校验和原子替换，降低项目损坏风险。
-- 日志保存在 `%LOCALAPPDATA%\GameFlowStudio\logs`，方便排查自动化脚本问题。
+- 桌面端运行日志保存在本机应用数据目录中，方便排查自动化脚本问题。
 
 ## 支持的自动化节点
 

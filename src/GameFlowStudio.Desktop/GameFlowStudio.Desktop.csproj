@@ -18,8 +18,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Assets\GameFlowStudio.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\OpenScriptStudio.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>OpenScriptStudio.Desktop</AssemblyName>
+    <AssemblyTitle>OpenScript Studio</AssemblyTitle>
+    <Description>开放脚本编辑与运行平台</Description>
   </PropertyGroup>
 
   <ItemGroup>

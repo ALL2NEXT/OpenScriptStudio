@@ -27,9 +27,9 @@ public sealed class RuntimeProcessIntegrationTests
         await new ProjectStorageService(NullLogger<ProjectStorageService>.Instance)
             .SaveAsync(CreateStartEndProject(0), standaloneProjectPath, CancellationToken.None);
 
-        var workerPath = Environment.GetEnvironmentVariable("GAMEFLOWSTUDIO_RUNTIME_PATH");
+        var workerPath = Environment.GetEnvironmentVariable("OPENSCRIPTSTUDIO_RUNTIME_PATH");
         if (string.IsNullOrWhiteSpace(workerPath))
-            workerPath = Path.Combine(AppContext.BaseDirectory, "GameFlowStudio.Runtime.exe");
+            workerPath = Path.Combine(AppContext.BaseDirectory, "OpenScriptStudio.Runtime.exe");
         else
             workerPath = Path.GetFullPath(workerPath);
         Assert.True(File.Exists(workerPath), $"Runtime worker was not copied to test output: {workerPath}");
