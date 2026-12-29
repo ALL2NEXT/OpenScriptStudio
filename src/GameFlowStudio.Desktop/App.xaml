@@ -4,21 +4,27 @@
              xmlns:controls="clr-namespace:GameFlowStudio.Desktop.Controls">
     <Application.Resources>
         <!-- Windows 10 light palette. -->
-        <SolidColorBrush x:Key="AppBackground" Color="#F3F3F3" />
+        <SolidColorBrush x:Key="AppBackground" Color="#FFFFFF" />
         <SolidColorBrush x:Key="PanelBackground" Color="#FFFFFF" />
-        <SolidColorBrush x:Key="PanelBorderBrush" Color="#D6D6D6" />
+        <SolidColorBrush x:Key="PanelBorderBrush" Color="#DDE3EA" />
         <SolidColorBrush x:Key="PrimaryBrush" Color="#0078D4" />
+        <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#006CBE" />
+        <SolidColorBrush x:Key="PrimaryPressedBrush" Color="#005A9E" />
         <SolidColorBrush x:Key="PrimaryButtonForegroundBrush" Color="#FFFFFF" />
-        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#202020" />
-        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#5F5F5F" />
-        <SolidColorBrush x:Key="TextSubtleBrush" Color="#737373" />
-        <SolidColorBrush x:Key="HeaderBackgroundBrush" Color="#F3F3F3" />
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1F2937" />
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#555F6D" />
+        <SolidColorBrush x:Key="TextSubtleBrush" Color="#7A8491" />
+        <SolidColorBrush x:Key="HeaderBackgroundBrush" Color="#FFFFFF" />
         <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFF" />
         <SolidColorBrush x:Key="ControlBackgroundBrush" Color="#FFFFFF" />
-        <SolidColorBrush x:Key="ControlBorderBrush" Color="#A6A6A6" />
-        <SolidColorBrush x:Key="HoverBackgroundBrush" Color="#E5F1FB" />
+        <SolidColorBrush x:Key="ControlBorderBrush" Color="#AAB4BF" />
+        <SolidColorBrush x:Key="HoverBackgroundBrush" Color="#F3F8FC" />
         <SolidColorBrush x:Key="AccentSoftBrush" Color="#EAF4FC" />
         <SolidColorBrush x:Key="AccentForegroundBrush" Color="#005A9E" />
+        <SolidColorBrush x:Key="TopBarHoverBrush" Color="#F3F8FC" />
+        <SolidColorBrush x:Key="TopBarPressedBrush" Color="#E5F1FB" />
+        <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#F7F9FB" />
+        <SolidColorBrush x:Key="WorkspaceBorderBrush" Color="#E3E8EE" />
         <SolidColorBrush x:Key="DangerBackgroundBrush" Color="#FDE7E7" />
         <SolidColorBrush x:Key="DangerForegroundBrush" Color="#A4262C" />
         <SolidColorBrush x:Key="DangerBorderBrush" Color="#D98C8C" />
@@ -28,8 +34,15 @@
         <SolidColorBrush x:Key="SuccessBorderBrush" Color="#A8D8A8" />
         <SolidColorBrush x:Key="WarningForegroundBrush" Color="#806000" />
         <SolidColorBrush x:Key="WarningBorderBrush" Color="#D6B64C" />
-        <SolidColorBrush x:Key="EditorCanvasBackgroundBrush" Color="#FAFAFA" />
-        <SolidColorBrush x:Key="LogBackgroundBrush" Color="#F7F7F7" />
+        <SolidColorBrush x:Key="EditorCanvasBackgroundBrush" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="LogBackgroundBrush" Color="#F8FAFC" />
+        <DropShadowEffect x:Key="FloatingPanelShadow"
+                          Color="#263445"
+                          BlurRadius="22"
+                          ShadowDepth="5"
+                          Direction="270"
+                          Opacity="0.2"
+                          RenderingBias="Performance" />
 
         <Style TargetType="{x:Type Window}">
             <Setter Property="FontFamily" Value="Segoe UI" />

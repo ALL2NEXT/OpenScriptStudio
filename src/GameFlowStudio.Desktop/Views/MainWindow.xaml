@@ -4,97 +4,27 @@
         xmlns:converters="clr-namespace:GameFlowStudio.Desktop.Converters"
         xmlns:controls="clr-namespace:GameFlowStudio.Desktop.Controls"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="OpenScript Studio - 开放脚本编辑与运行平台" Width="1400" Height="900" MinWidth="1200" MinHeight="650"
-        Background="{DynamicResource AppBackground}" Foreground="{DynamicResource TextPrimaryBrush}"
-        UseLayoutRounding="True" SnapsToDevicePixels="True">
+        Title="OpenScript Studio - 开放脚本编辑与运行平台"
+        Width="1400" Height="860" MinWidth="1200" MinHeight="650"
+        Background="{DynamicResource AppBackground}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolVisibility"/>
         <converters:InverseBooleanToVisibilityConverter x:Key="InverseBoolVisibility"/>
         <converters:StringPercentConverter x:Key="StringPercent"/>
         <converters:PercentTextConverter x:Key="PercentText"/>
-        <DataTemplate x:Key="StepCategoryTemplate">
-            <Expander Header="{Binding Name}" IsExpanded="{Binding IsExpanded}" Foreground="{DynamicResource TextPrimaryBrush}" Background="Transparent" BorderThickness="0" Width="190" Margin="0,2">
-                <ItemsControl ItemsSource="{Binding Items}" Margin="4,0,0,4">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Button Style="{StaticResource StepButtonStyle}" Content="{Binding Label}" IsEnabled="{Binding IsEnabled}" ToolTip="{Binding ToolTip}" HorizontalContentAlignment="Left" Command="{Binding DataContext.AddNodeCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </Expander>
-        </DataTemplate>
-        <DataTemplate x:Key="ScriptItemTemplate">
-                <Grid Width="190"
-                      HorizontalAlignment="Left"
-                      Margin="0,2"
-                      Background="Transparent"
-                      PreviewMouseRightButtonDown="ScriptRightClick">
-                    <Button Command="{Binding DataContext.SelectScriptCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                            Style="{StaticResource StepButtonStyle}"
-                            CommandParameter="{Binding}"
-                            Cursor="Hand"
-                            HorizontalContentAlignment="Stretch"
-                            Padding="8,7"
-                            Margin="0"
-                            ToolTip="左键点击切换脚本，右键打开菜单">
-                        <Grid IsHitTestVisible="False">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0"
-                                       Text="{Binding Path=Name, Mode=OneWay}"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                       FontWeight="SemiBold"
-                                       TextTrimming="CharacterEllipsis"/>
-                            <Border Grid.Column="1"
-                                    Width="64"
-                                    Visibility="{Binding IsActive, Converter={StaticResource BoolVisibility}}"/>
-                        </Grid>
-                    </Button>
-                    <Grid HorizontalAlignment="Right"
-                          VerticalAlignment="Stretch"
-                          Margin="0,3,3,3"
-                          Panel.ZIndex="1"
-                          Visibility="{Binding IsActive, Converter={StaticResource BoolVisibility}}">
-                        <Button Content="● 录制"
-                                Command="{Binding DataContext.StartRecordingCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                Visibility="{Binding DataContext.IsRecording, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolVisibility}}"
-                                MinWidth="58" Margin="0" Padding="6,2"
-                                Background="{DynamicResource DangerBackgroundBrush}" BorderBrush="{DynamicResource DangerBorderBrush}"
-                                ToolTip="选择基于屏幕或指定窗口录制；停止后把步骤追加到当前脚本。"/>
-                        <Button Content="■ 停止"
-                                Command="{Binding DataContext.StopRecordingCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                Visibility="{Binding DataContext.IsRecording, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolVisibility}}"
-                                MinWidth="58" Margin="0" Padding="6,2"
-                                Background="{DynamicResource DangerPressedBrush}" BorderBrush="{DynamicResource DangerBorderBrush}"
-                                ToolTip="停止录制并追加到当前脚本（F7）"/>
-                    </Grid>
-                </Grid>
-        </DataTemplate>
-        <Style x:Key="ProjectFileActionButton" TargetType="Button" BasedOn="{StaticResource PaneHeaderButton}">
-            <Setter Property="Width" Value="21"/>
-            <Setter Property="Height" Value="28"/>
-            <Setter Property="Margin" Value="0,5,1,5"/>
-            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-            <Setter Property="FontSize" Value="14"/>
-        </Style>
-        <Style x:Key="ProjectPaneCollapseButton" TargetType="Button" BasedOn="{StaticResource PaneHeaderButton}">
-            <Setter Property="Width" Value="24"/>
-            <Setter Property="Margin" Value="0,5,4,5"/>
-        </Style>
-        <Style x:Key="ActivityBarButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="48"/>
-            <Setter Property="Height" Value="48"/>
+        <Style x:Key="TopToolbarButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="36"/>
             <Setter Property="MinHeight" Value="0"/>
-            <Setter Property="Margin" Value="0"/>
-            <Setter Property="Padding" Value="0"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextSubtleBrush}"/>
-            <Setter Property="BorderBrush" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Background" Value="{DynamicResource PanelBackground}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -102,31 +32,34 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Grid>
-                            <Border x:Name="ActivityButtonBackground" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1"/>
-                            <Border x:Name="ActivitySelectionIndicator" Width="3" HorizontalAlignment="Left" Background="Transparent"/>
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                        <Border x:Name="ButtonSurface"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True"
                                               TextElement.Foreground="{TemplateBinding Foreground}"/>
-                        </Grid>
+                        </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ActivityButtonBackground" Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="{DynamicResource TopBarHoverBrush}"/>
+                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="ActivityButtonBackground" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="{DynamicResource TopBarPressedBrush}"/>
+                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.88"/>
                             </Trigger>
                             <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="True">
-                                <Setter TargetName="ActivityButtonBackground" Property="Background" Value="{DynamicResource PanelBackground}"/>
-                                <Setter TargetName="ActivitySelectionIndicator" Property="Background" Value="{DynamicResource PrimaryBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}"/>
                             </DataTrigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="ActivityButtonBackground" Property="Opacity" Value="0.72"/>
-                            </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="ActivityButtonBackground" Property="Opacity" Value="0.45"/>
+                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.44"/>
                                 <Setter Property="Cursor" Value="Arrow"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -134,286 +67,1117 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style x:Key="TopToolbarPrimaryButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Padding" Value="11,0"/>
+            <Setter Property="Background" Value="{DynamicResource PrimaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonForegroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonSurface"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="{DynamicResource PrimaryHoverBrush}"/>
+                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="{DynamicResource PrimaryHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="{DynamicResource PrimaryPressedBrush}"/>
+                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="{DynamicResource PrimaryPressedBrush}"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="{DynamicResource PrimaryPressedBrush}"/>
+                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="{DynamicResource PrimaryPressedBrush}"/>
+                            </DataTrigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.44"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="TopToolbarRunButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonSurface"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="#DCEFFC"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="#CDE7F9"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.44"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="TopToolbarDangerButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Background" Value="{DynamicResource DangerBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource DangerForegroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonSurface"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="#FAD9DA"/>
+                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="{DynamicResource DangerForegroundBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="{DynamicResource DangerPressedBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.44"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="TopToolbarIconButtonStyle" TargetType="Button" BasedOn="{StaticResource TopToolbarButtonStyle}">
+            <Setter Property="Width" Value="36"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="15"/>
+        </Style>
+
+        <Style x:Key="PanelCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource TopToolbarButtonStyle}">
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+
+        <Style x:Key="TopToolbarSeparatorStyle" TargetType="Border">
+            <Setter Property="Width" Value="1"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Margin" Value="2,0,8,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{DynamicResource WorkspaceBorderBrush}"/>
+        </Style>
+
+        <Style x:Key="OperationChipButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="89"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Margin" Value="2"/>
+            <Setter Property="Padding" Value="4,2"/>
+            <Setter Property="Background" Value="{DynamicResource PanelBackground}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonSurface"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="#DCEFFC"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.44"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="FloatingPanelStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource PanelBackground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Effect" Value="{StaticResource FloatingPanelShadow}"/>
+            <Setter Property="TextElement.FontFamily" Value="Segoe UI"/>
+            <Setter Property="TextElement.FontSize" Value="12"/>
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+        <DataTemplate x:Key="ToolboxGroupTemplate">
+            <Border Width="206"
+                    Height="168"
+                    Margin="3"
+                    Padding="8,7,8,8"
+                    Background="{DynamicResource SubtleSurfaceBrush}"
+                    BorderBrush="{DynamicResource WorkspaceBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6">
+                <StackPanel>
+                    <TextBlock Text="{Binding Name}"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Margin="3,0,0,6"/>
+                    <ItemsControl ItemsSource="{Binding Items}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource OperationChipButtonStyle}"
+                                        Command="{Binding DataContext.AddNodeCommand, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}, AncestorLevel=2}}"
+                                        CommandParameter="{Binding}"
+                                        IsEnabled="{Binding IsEnabled}"
+                                        ToolTip="{Binding ToolTip}">
+                                    <TextBlock Text="{Binding Label}"
+                                               TextAlignment="Center"
+                                               TextWrapping="Wrap"
+                                               LineHeight="13"/>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="ScriptItemTemplate">
+            <Grid Width="378"
+                  HorizontalAlignment="Left"
+                  Margin="0,2"
+                  Background="Transparent"
+                  PreviewMouseRightButtonDown="ScriptRightClick">
+                <Button Command="{Binding DataContext.SelectScriptCommand, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}"
+                        CommandParameter="{Binding}"
+                        Cursor="Hand"
+                        HorizontalContentAlignment="Stretch"
+                        Padding="9,7"
+                        Margin="0"
+                        ToolTip="左键点击切换脚本，右键打开菜单">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource StepButtonStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <Grid IsHitTestVisible="False">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding Path=Name, Mode=OneWay}"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"/>
+                        <Border Grid.Column="1"
+                                Width="64"
+                                Visibility="{Binding IsActive, Converter={StaticResource BoolVisibility}}"/>
+                    </Grid>
+                </Button>
+                <Grid HorizontalAlignment="Right"
+                      VerticalAlignment="Stretch"
+                      Margin="0,3,3,3"
+                      Panel.ZIndex="1"
+                      Visibility="{Binding IsActive, Converter={StaticResource BoolVisibility}}">
+                    <Button Content="● 录制"
+                            Command="{Binding DataContext.StartRecordingCommand, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}"
+                            Visibility="{Binding DataContext.IsRecording, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}, Converter={StaticResource InverseBoolVisibility}}"
+                            MinWidth="58"
+                            Margin="0"
+                            Padding="6,2"
+                            Background="{DynamicResource DangerBackgroundBrush}"
+                            BorderBrush="{DynamicResource DangerBorderBrush}"
+                            ToolTip="选择基于屏幕或指定窗口录制；停止后把步骤追加到当前脚本。"/>
+                    <Button Content="■ 停止"
+                            Command="{Binding DataContext.StopRecordingCommand, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}"
+                            Visibility="{Binding DataContext.IsRecording, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}, Converter={StaticResource BoolVisibility}}"
+                            MinWidth="58"
+                            Margin="0"
+                            Padding="6,2"
+                            Background="{DynamicResource DangerPressedBrush}"
+                            BorderBrush="{DynamicResource DangerBorderBrush}"
+                            ToolTip="停止录制并追加到当前脚本（F7）"/>
+                </Grid>
+            </Grid>
+        </DataTemplate>
     </Window.Resources>
 
-    <DockPanel>
-        <Border DockPanel.Dock="Top" Background="{DynamicResource HeaderBackgroundBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,0,1">
-            <StackPanel>
-                <DockPanel Margin="8,3,8,7">
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="▶ 在运行器运行" Command="{Binding RuntimeLaunchCommand}" Background="{DynamicResource AccentSoftBrush}" Foreground="{DynamicResource AccentForegroundBrush}" BorderBrush="{DynamicResource PrimaryBrush}" ToolTip="关闭编辑器并启动轻量纯运行悬浮窗"/>
-                        <Button Content="▶ 在编辑器运行" Command="{Binding RunCommand}" Background="{DynamicResource PrimaryBrush}" Foreground="{DynamicResource PrimaryButtonForegroundBrush}" BorderBrush="{DynamicResource PrimaryBrush}" ToolTip="在编辑器中运行并显示调试状态"/>
-                        <Button Content="Ⅱ 暂停" Command="{Binding PauseCommand}"/>
-                        <Button Content="继续" Command="{Binding ResumeCommand}"/>
-                        <Button Content="■ 停止" Command="{Binding StopCommand}"/>
-                    </StackPanel>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <controls:SelectableTextBlock Text="{Binding Path=ProjectName, Mode=OneWay}" FontWeight="SemiBold" Margin="12,0" VerticalAlignment="Center"/>
-                        <Border Background="{DynamicResource DangerBackgroundBrush}" BorderBrush="{DynamicResource DangerBorderBrush}" BorderThickness="1" CornerRadius="3" Padding="10,3" Margin="0,0,8,0"
-                                Visibility="{Binding IsRecording, Converter={StaticResource BoolVisibility}}">
-                            <controls:SelectableTextBlock Text="{Binding Path=RecordingStatusText, Mode=OneWay}" Foreground="{DynamicResource DangerForegroundBrush}"/>
-                        </Border>
-                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="3" Padding="10,3">
-                            <controls:SelectableTextBlock Text="{Binding Path=StateText, Mode=OneWay}" Foreground="{DynamicResource AccentForegroundBrush}"/>
-                        </Border>
-                    </StackPanel>
-                </DockPanel>
+    <Grid>
+        <DockPanel>
+            <Border DockPanel.Dock="Top"
+                    Height="58"
+                    Background="{DynamicResource PanelBackground}"
+                    BorderBrush="{DynamicResource WorkspaceBorderBrush}"
+                    BorderThickness="0,0,0,1">
+                <Grid Margin="12,0,10,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
 
-            </StackPanel>
-        </Border>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Image Width="32"
+                               Height="32"
+                               Margin="0,0,8,0"
+                               Source="/OpenScriptStudio.Desktop;component/Assets/OpenScriptStudio.png"
+                               ToolTip="OpenScript Studio"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
 
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="48"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="{DynamicResource HeaderBackgroundBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,1,0">
-                <Grid>
-                    <StackPanel VerticalAlignment="Top">
-                        <Button Content="&#xE8B7;" Style="{StaticResource ActivityBarButtonStyle}" Tag="{Binding IsProjectFilesNavigationActive}" Command="{Binding NavigatePaneCommand}" CommandParameter="project" ToolTip="项目文件"/>
-                        <Button Content="&#xE8FD;" Style="{StaticResource ActivityBarButtonStyle}" Tag="{Binding IsScriptListNavigationActive}" Command="{Binding NavigatePaneCommand}" CommandParameter="scripts" ToolTip="脚本列表"/>
-                        <Button Content="&#xE8F1;" Style="{StaticResource ActivityBarButtonStyle}" Tag="{Binding IsToolboxNavigationActive}" Command="{Binding NavigatePaneCommand}" CommandParameter="toolbox" ToolTip="操作卡片"/>
-                        <Button Content="&#xE9E9;" Style="{StaticResource ActivityBarButtonStyle}" Tag="{Binding IsPropertiesNavigationActive}" Command="{Binding NavigatePaneCommand}" CommandParameter="properties" ToolTip="属性"/>
-                        <Button Content="&#xE756;" Style="{StaticResource ActivityBarButtonStyle}" Tag="{Binding IsOutputNavigationActive}" Command="{Binding NavigatePaneCommand}" CommandParameter="output" ToolTip="运行日志"/>
+                        <Button x:Name="AddOperationButton"
+                                Style="{StaticResource TopToolbarPrimaryButtonStyle}"
+                                Tag="{Binding IsToolboxPaneVisible}"
+                                Command="{Binding ToggleToolboxPaneCommand}"
+                                ToolTip="从顶部展开操作卡片">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE710;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="14"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="添加操作" Margin="6,0,4,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="&#xE70D;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="9"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="ProjectButton"
+                                Style="{StaticResource TopToolbarButtonStyle}"
+                                Tag="{Binding IsProjectFilesNavigationActive}"
+                                Command="{Binding ToggleProjectFilesPaneCommand}"
+                                ToolTip="项目文件">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8B7;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="14"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="项目" Margin="6,0,4,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="&#xE70D;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="9"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="ScriptButton"
+                                Style="{StaticResource TopToolbarButtonStyle}"
+                                Tag="{Binding IsScriptListNavigationActive}"
+                                Command="{Binding ToggleScriptListPaneCommand}"
+                                ToolTip="切换脚本">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8FD;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="14"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="脚本" Margin="6,0,5,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding ActiveScriptName}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           FontSize="11"
+                                           MaxWidth="66"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="&#xE70D;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="9"
+                                           Margin="5,0,0,0"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="PropertiesButton"
+                                Style="{StaticResource TopToolbarButtonStyle}"
+                                Tag="{Binding IsPropertiesNavigationActive}"
+                                Command="{Binding TogglePropertiesPaneCommand}"
+                                ToolTip="查看并编辑当前脚本或节点属性">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE9E9;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="14"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="属性" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="LogsButton"
+                                Style="{StaticResource TopToolbarButtonStyle}"
+                                Tag="{Binding IsOutputNavigationActive}"
+                                Command="{Binding ToggleOutputPaneCommand}"
+                                ToolTip="运行日志">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE756;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="14"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="日志" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Border Style="{StaticResource TopToolbarSeparatorStyle}"/>
+
+                        <Button Style="{StaticResource TopToolbarRunButtonStyle}"
+                                Command="{Binding RunCommand}"
+                                ToolTip="在编辑器中运行并显示节点状态">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE768;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="12"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="编辑器运行" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button Style="{StaticResource TopToolbarButtonStyle}"
+                                Command="{Binding RuntimeLaunchCommand}"
+                                ToolTip="关闭编辑器并启动轻量纯运行窗口">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE768;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="12"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="独立运行" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button Style="{StaticResource TopToolbarIconButtonStyle}"
+                                Content="&#xE769;"
+                                Command="{Binding PauseCommand}"
+                                ToolTip="暂停运行"
+                                AutomationProperties.Name="暂停运行"/>
+                        <Button Style="{StaticResource TopToolbarIconButtonStyle}"
+                                Content="&#xE768;"
+                                Command="{Binding ResumeCommand}"
+                                ToolTip="继续运行"
+                                AutomationProperties.Name="继续运行"/>
+                        <Button Style="{StaticResource TopToolbarIconButtonStyle}"
+                                Content="&#xE71A;"
+                                Command="{Binding StopCommand}"
+                                ToolTip="停止运行"
+                                AutomationProperties.Name="停止运行"/>
+
+                        <Border Style="{StaticResource TopToolbarSeparatorStyle}"/>
+
+                        <Grid Width="78" Height="36" Margin="0,0,6,0">
+                            <Button Style="{StaticResource TopToolbarDangerButtonStyle}"
+                                    Width="78"
+                                    Margin="0"
+                                    Padding="8,0"
+                                    Command="{Binding StartRecordingCommand}"
+                                    Visibility="{Binding IsRecording, Converter={StaticResource InverseBoolVisibility}}"
+                                    ToolTip="录制鼠标和键盘操作">
+                                <TextBlock Text="● 录制" VerticalAlignment="Center"/>
+                            </Button>
+                            <Button Style="{StaticResource TopToolbarDangerButtonStyle}"
+                                    Width="78"
+                                    Margin="0"
+                                    Padding="8,0"
+                                    Command="{Binding StopRecordingCommand}"
+                                    Visibility="{Binding IsRecording, Converter={StaticResource BoolVisibility}}"
+                                    ToolTip="停止录制并追加到当前脚本（F7）">
+                                <TextBlock Text="■ 停止" VerticalAlignment="Center"/>
+                            </Button>
+                        </Grid>
                     </StackPanel>
-                    <StackPanel VerticalAlignment="Bottom">
-                        <Border Height="1" Margin="8,6" Background="{DynamicResource PanelBorderBrush}"/>
-                        <Button Content="&#xE713;" Style="{StaticResource ActivityBarButtonStyle}" Command="{Binding SettingsCommand}" ToolTip="全局设置"/>
-                        <Button Content="&#xE897;" Style="{StaticResource ActivityBarButtonStyle}" Command="{Binding HelpCommand}" ToolTip="使用帮助"/>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Grid Width="104" Height="28" Margin="0,0,7,0">
+                            <StackPanel Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        Visibility="{Binding IsRecording, Converter={StaticResource InverseBoolVisibility}}">
+                                <Ellipse Width="7"
+                                         Height="7"
+                                         Margin="0,0,7,0"
+                                         Fill="{DynamicResource PrimaryBrush}"
+                                         VerticalAlignment="Center"/>
+                                <controls:SelectableTextBlock Text="{Binding Path=StateText, Mode=OneWay}"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                              MaxWidth="86"
+                                                              TextTrimming="CharacterEllipsis"
+                                                              VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        Visibility="{Binding IsRecording, Converter={StaticResource BoolVisibility}}">
+                                <Ellipse Width="7"
+                                         Height="7"
+                                         Margin="0,0,7,0"
+                                         Fill="{DynamicResource DangerForegroundBrush}"
+                                         VerticalAlignment="Center"/>
+                                <controls:SelectableTextBlock Text="{Binding Path=RecordingStatusText, Mode=OneWay}"
+                                                              Foreground="{DynamicResource DangerForegroundBrush}"
+                                                              MaxWidth="86"
+                                                              TextTrimming="CharacterEllipsis"
+                                                              ToolTip="{Binding RecordingStatusText}"
+                                                              VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Style="{StaticResource TopToolbarSeparatorStyle}"/>
+
+                        <Button Style="{StaticResource TopToolbarButtonStyle}"
+                                Command="{Binding SettingsCommand}"
+                                ToolTip="全局设置">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE713;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="14"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="设置" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource TopToolbarIconButtonStyle}"
+                                Margin="0"
+                                Content="&#xE897;"
+                                Command="{Binding HelpCommand}"
+                                ToolTip="使用帮助"
+                                AutomationProperties.Name="使用帮助"/>
                     </StackPanel>
                 </Grid>
             </Border>
-
-        <Grid Grid.Column="1" IsEnabled="{Binding IsEditorInteractionEnabled}"
-              IsHitTestVisible="{Binding IsWorkspaceInputEnabled}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="5"/>
-                <RowDefinition Height="{Binding OutputPaneHeight, Mode=TwoWay}" MinHeight="{Binding OutputPaneMinHeight}"/>
-            </Grid.RowDefinitions>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="{Binding LeftSidebarWidth, Mode=TwoWay}" MinWidth="{Binding LeftSidebarMinWidth}"/>
-                <ColumnDefinition Width="5"/>
-                <ColumnDefinition Width="*" MinWidth="420"/>
-                <ColumnDefinition Width="5"/>
-                <ColumnDefinition Width="{Binding PropertiesPaneWidth, Mode=TwoWay}" MinWidth="{Binding PropertiesPaneMinWidth}"/>
-            </Grid.ColumnDefinitions>
-
-            <Grid Grid.Row="0" Grid.Column="0">
-            <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,1,0" Visibility="{Binding IsProjectFilesPaneVisible, Converter={StaticResource BoolVisibility}}">
-                <DockPanel>
-                    <Grid DockPanel.Dock="Top" Height="38" Background="{DynamicResource HeaderBackgroundBrush}" Margin="0,0,0,6">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,0,0">
-                            <controls:SelectableTextBlock Text="项目文件" FontWeight="SemiBold" FontSize="13" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                            <Button Content="&#xE710;" Style="{StaticResource ProjectFileActionButton}" Command="{Binding NewCommand}" ToolTip="新建项目"/>
-                            <Button Content="&#xE8E5;" Style="{StaticResource ProjectFileActionButton}" Command="{Binding OpenCommand}" ToolTip="打开项目"/>
-                            <Button Content="&#xE74E;" Style="{StaticResource ProjectFileActionButton}" Command="{Binding SaveCommand}" ToolTip="保存项目"/>
-                            <Button Content="&#xE792;" Style="{StaticResource ProjectFileActionButton}" Command="{Binding SaveAsCommand}" ToolTip="项目另存为"/>
+            <Border Background="{DynamicResource EditorCanvasBackgroundBrush}">
+                <wv2:WebView2 x:Name="EditorWebView" DefaultBackgroundColor="#FFFFFF"/>
+            </Border>
+        </DockPanel>
+        <Popup x:Name="ToolboxPopup"
+               Placement="Bottom"
+               PlacementTarget="{Binding ElementName=AddOperationButton}"
+               HorizontalOffset="-38"
+               VerticalOffset="8"
+               AllowsTransparency="True"
+               PopupAnimation="Fade"
+               StaysOpen="False"
+               DataContext="{Binding DataContext, ElementName=AddOperationButton}"
+               Closed="TopPopupClosed">
+            <Border Style="{StaticResource FloatingPanelStyle}"
+                    Width="1096"
+                    Padding="10,8,10,10">
+                <StackPanel>
+                    <DockPanel Margin="2,0,0,6">
+                        <Button DockPanel.Dock="Right"
+                                Style="{StaticResource PanelCloseButtonStyle}"
+                                Command="{Binding ToggleToolboxPaneCommand}"
+                                ToolTip="关闭操作卡片"
+                                AutomationProperties.Name="关闭操作卡片">
+                            <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets"/>
+                        </Button>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE8F1;"
+                                       FontFamily="Segoe MDL2 Assets"
+                                       FontSize="14"
+                                       Foreground="{DynamicResource AccentForegroundBrush}"
+                                       Margin="0,0,7,0"/>
+                            <controls:SelectableTextBlock Text="添加操作"
+                                                          FontSize="13"
+                                                          FontWeight="SemiBold"
+                                                          VerticalAlignment="Center"/>
                         </StackPanel>
-                        <Button Content="—" Style="{StaticResource ProjectPaneCollapseButton}" HorizontalAlignment="Right" Command="{Binding ToggleProjectFilesPaneCommand}" ToolTip="最小化项目文件"/>
-                    </Grid>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                  HorizontalScrollBarVisibility="Disabled"
-                                  Background="Transparent"
-                                  Padding="8,0,8,8"
-                                  MouseRightButtonDown="ProjectPaneRightClick">
-                        <StackPanel>
-                            <controls:SelectableTextBlock Text="当前文件" Foreground="{DynamicResource TextSubtleBrush}" FontSize="11" Margin="3,2,3,4"/>
-                            <Button Style="{StaticResource StepButtonStyle}"
-                                    Command="{Binding OpenCommand}"
-                                    Cursor="Hand"
-                                    HorizontalContentAlignment="Stretch"
-                                    Background="{DynamicResource AccentSoftBrush}"
-                                    BorderBrush="{DynamicResource PrimaryBrush}"
-                                    Padding="9,8"
-                                    Margin="0,0,0,12"
-                                    PreviewMouseRightButtonDown="ProjectCardRightClick"
-                                    ToolTip="左键点击打开并切换项目，右键复制项目">
-                                <StackPanel IsHitTestVisible="False">
-                                    <TextBlock Text="{Binding Path=CurrentFileName, Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Text="{Binding Path=CurrentPathText, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                    </DockPanel>
+                    <ItemsControl ItemsSource="{Binding ToolboxGroups}"
+                                  ItemTemplate="{StaticResource ToolboxGroupTemplate}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </Popup>
+        <Popup x:Name="ProjectPopup"
+               Placement="Bottom"
+               PlacementTarget="{Binding ElementName=ProjectButton}"
+               VerticalOffset="8"
+               AllowsTransparency="True"
+               PopupAnimation="Fade"
+               StaysOpen="False"
+               DataContext="{Binding DataContext, ElementName=ProjectButton}"
+               Closed="TopPopupClosed">
+            <Border Style="{StaticResource FloatingPanelStyle}" Width="390">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top"
+                            Height="42"
+                            Background="{DynamicResource SubtleSurfaceBrush}"
+                            BorderBrush="{DynamicResource WorkspaceBorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            CornerRadius="8,8,0,0">
+                        <DockPanel Margin="12,0,7,0">
+                            <Button DockPanel.Dock="Right"
+                                    Style="{StaticResource PanelCloseButtonStyle}"
+                                    Command="{Binding ToggleProjectFilesPaneCommand}"
+                                    ToolTip="关闭项目面板"
+                                    AutomationProperties.Name="关闭项目面板">
+                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets"/>
+                            </Button>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE8B7;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="14"
+                                           Foreground="{DynamicResource AccentForegroundBrush}"
+                                           Margin="0,0,7,0"/>
+                                <controls:SelectableTextBlock Text="项目"
+                                                              FontSize="13"
+                                                              FontWeight="SemiBold"
+                                                              VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <StackPanel Margin="12,10,12,12"
+                                MouseRightButtonDown="ProjectPaneRightClick">
+                        <Button Style="{StaticResource StepButtonStyle}"
+                                Command="{Binding OpenCommand}"
+                                Cursor="Hand"
+                                HorizontalContentAlignment="Stretch"
+                                Background="{DynamicResource AccentSoftBrush}"
+                                BorderBrush="{DynamicResource PrimaryBrush}"
+                                Padding="10,9"
+                                Margin="0,0,0,10"
+                                PreviewMouseRightButtonDown="ProjectCardRightClick"
+                                ToolTip="左键打开并切换项目，右键复制项目">
+                            <Grid IsHitTestVisible="False">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="&#xE8A5;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="19"
+                                           Foreground="{DynamicResource AccentForegroundBrush}"
+                                           Margin="1,0,10,0"
+                                           VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="{Binding Path=CurrentFileName, Mode=OneWay}"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding Path=CurrentPathText, Mode=OneWay}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               FontSize="10"
+                                               TextTrimming="CharacterEllipsis"
+                                               Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+
+                        <UniformGrid Columns="2" Rows="2">
+                            <Button Style="{StaticResource TopToolbarButtonStyle}"
+                                    Margin="0,0,6,6"
+                                    Command="{Binding NewCommand}"
+                                    ToolTip="新建项目">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE710;"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Text="新建项目" Margin="7,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                        </StackPanel>
-                    </ScrollViewer>
+                            <Button Style="{StaticResource TopToolbarButtonStyle}"
+                                    Margin="0,0,6,6"
+                                    Command="{Binding OpenCommand}"
+                                    ToolTip="打开已有项目">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8E5;"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Text="打开项目" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource TopToolbarButtonStyle}"
+                                    Margin="0,0,6,6"
+                                    Command="{Binding SaveCommand}"
+                                    ToolTip="保存项目">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE74E;"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Text="保存项目" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource TopToolbarButtonStyle}"
+                                    Margin="0,0,6,6"
+                                    Command="{Binding SaveAsCommand}"
+                                    ToolTip="项目另存为">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE792;"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Text="另存为" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+                    </StackPanel>
                 </DockPanel>
             </Border>
-
-            <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,1,0" Visibility="{Binding IsScriptListPaneVisible, Converter={StaticResource BoolVisibility}}">
+        </Popup>
+        <Popup x:Name="ScriptPopup"
+               Placement="Bottom"
+               PlacementTarget="{Binding ElementName=ScriptButton}"
+               VerticalOffset="8"
+               AllowsTransparency="True"
+               PopupAnimation="Fade"
+               StaysOpen="False"
+               DataContext="{Binding DataContext, ElementName=ScriptButton}"
+               Closed="TopPopupClosed">
+            <Border Style="{StaticResource FloatingPanelStyle}"
+                    Width="420"
+                    MaxHeight="470">
                 <DockPanel>
-                    <Grid DockPanel.Dock="Top" Height="38" Background="{DynamicResource HeaderBackgroundBrush}" Margin="0,0,0,6">
-                        <controls:SelectableTextBlock Text="脚本列表" FontWeight="SemiBold" FontSize="13" Margin="12,0" VerticalAlignment="Center"/>
-                        <Button Content="—" Style="{StaticResource PaneHeaderButton}" HorizontalAlignment="Right" Command="{Binding ToggleScriptListPaneCommand}" ToolTip="最小化脚本列表"/>
-                        <Button Content="+" Style="{StaticResource PaneHeaderButton}" HorizontalAlignment="Right" Margin="4,5,38,5" Command="{Binding NewScriptCommand}" ToolTip="新建脚本"/>
-                    </Grid>
+                    <Border DockPanel.Dock="Top"
+                            Height="42"
+                            Background="{DynamicResource SubtleSurfaceBrush}"
+                            BorderBrush="{DynamicResource WorkspaceBorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            CornerRadius="8,8,0,0">
+                        <DockPanel Margin="12,0,7,0">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Style="{StaticResource TopToolbarButtonStyle}"
+                                        Height="30"
+                                        MinHeight="0"
+                                        Margin="0,0,4,0"
+                                        Padding="8,0"
+                                        Command="{Binding NewScriptCommand}"
+                                        ToolTip="新建脚本">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE710;"
+                                                   FontFamily="Segoe MDL2 Assets"
+                                                   FontSize="11"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Text="新建脚本" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource PanelCloseButtonStyle}"
+                                        Command="{Binding ToggleScriptListPaneCommand}"
+                                        ToolTip="关闭脚本列表"
+                                        AutomationProperties.Name="关闭脚本列表">
+                                    <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets"/>
+                                </Button>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE8FD;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="14"
+                                           Foreground="{DynamicResource AccentForegroundBrush}"
+                                           Margin="0,0,7,0"/>
+                                <controls:SelectableTextBlock Text="脚本"
+                                                              FontSize="13"
+                                                              FontWeight="SemiBold"
+                                                              VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
                     <ScrollViewer VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled"
                                   Background="Transparent"
-                                  Padding="8,0,8,8"
+                                  Padding="10,7,10,10"
                                   MouseRightButtonDown="ScriptPaneRightClick">
-                        <StackPanel>
-                            <ItemsControl ItemsSource="{Binding Scripts}" ItemTemplate="{StaticResource ScriptItemTemplate}"/>
-                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding Scripts}"
+                                      ItemTemplate="{StaticResource ScriptItemTemplate}"/>
                     </ScrollViewer>
                 </DockPanel>
             </Border>
-
-            <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,1,0" Visibility="{Binding IsToolboxPaneVisible, Converter={StaticResource BoolVisibility}}">
+        </Popup>
+        <Popup x:Name="PropertiesPopup"
+               Placement="Bottom"
+               PlacementTarget="{Binding ElementName=PropertiesButton}"
+               VerticalOffset="8"
+               AllowsTransparency="True"
+               PopupAnimation="Fade"
+               StaysOpen="False"
+               DataContext="{Binding DataContext, ElementName=PropertiesButton}"
+               Closed="TopPopupClosed">
+            <Border Style="{StaticResource FloatingPanelStyle}"
+                    Width="460"
+                    Height="500">
                 <DockPanel>
-                    <Grid DockPanel.Dock="Top" Height="38" Background="{DynamicResource HeaderBackgroundBrush}" Margin="0,0,0,6">
-                        <controls:SelectableTextBlock Text="操作卡片" FontWeight="SemiBold" FontSize="13" Margin="12,0" VerticalAlignment="Center"/>
-                        <Button Content="—" Style="{StaticResource PaneHeaderButton}" HorizontalAlignment="Right" Command="{Binding ToggleToolboxPaneCommand}" ToolTip="收起操作卡片"/>
-                    </Grid>
-                    <ItemsControl ItemsSource="{Binding ToolboxGroups}" ItemTemplate="{StaticResource StepCategoryTemplate}" Padding="8,0,8,8" Visibility="{Binding IsHorizontalStepLayout, Converter={StaticResource InverseBoolVisibility}}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><StackPanel Orientation="Vertical"/></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                    </ItemsControl>
-                    <ItemsControl ItemsSource="{Binding ToolboxGroups}" ItemTemplate="{StaticResource StepCategoryTemplate}" Padding="8,0,8,8" Visibility="{Binding IsHorizontalStepLayout, Converter={StaticResource BoolVisibility}}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                    </ItemsControl>
-                </DockPanel>
-            </Border>
-            </Grid>
+                    <Border DockPanel.Dock="Top"
+                            Height="42"
+                            Background="{DynamicResource SubtleSurfaceBrush}"
+                            BorderBrush="{DynamicResource WorkspaceBorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            CornerRadius="8,8,0,0">
+                        <DockPanel Margin="12,0,7,0">
+                            <Button DockPanel.Dock="Right"
+                                    Style="{StaticResource PanelCloseButtonStyle}"
+                                    Command="{Binding TogglePropertiesPaneCommand}"
+                                    ToolTip="关闭属性面板"
+                                    AutomationProperties.Name="关闭属性面板">
+                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets"/>
+                            </Button>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE9E9;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="14"
+                                           Foreground="{DynamicResource AccentForegroundBrush}"
+                                           Margin="0,0,7,0"/>
+                                <controls:SelectableTextBlock Text="属性"
+                                                              FontSize="13"
+                                                              FontWeight="SemiBold"
+                                                              VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal"
+                                            Margin="12,0,0,0"
+                                            VerticalAlignment="Center"
+                                            Visibility="{Binding IsScriptPropertiesVisible, Converter={StaticResource BoolVisibility}}">
+                                    <controls:SelectableTextBlock Text="脚本 ID："
+                                                                  Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                  VerticalAlignment="Center"/>
+                                    <controls:SelectableTextBlock Text="{Binding ActiveScriptId, Mode=OneWay}"
+                                                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                  MaxWidth="170"
+                                                                  TextTrimming="CharacterEllipsis"
+                                                                  VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal"
+                                            Margin="12,0,0,0"
+                                            VerticalAlignment="Center"
+                                            Visibility="{Binding HasSelectedNode, Converter={StaticResource BoolVisibility}}">
+                                    <controls:SelectableTextBlock Text="动作 ID："
+                                                                  Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                  VerticalAlignment="Center"/>
+                                    <controls:SelectableTextBlock Text="{Binding SelectedNode.Id, Mode=OneWay}"
+                                                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                  MaxWidth="170"
+                                                                  TextTrimming="CharacterEllipsis"
+                                                                  VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
 
-            <GridSplitter Grid.Row="0" Grid.Column="1" Grid.RowSpan="3" Style="{StaticResource VerticalGridSplitter}" Visibility="{Binding IsLeftSidebarVisible, Converter={StaticResource BoolVisibility}}"/>
-
-            <Border Grid.Row="0" Grid.Column="2" Background="{DynamicResource EditorCanvasBackgroundBrush}">
-                <wv2:WebView2 x:Name="EditorWebView" DefaultBackgroundColor="#FAFAFA"/>
-            </Border>
-
-            <GridSplitter Grid.Row="0" Grid.Column="3" Grid.RowSpan="3" Style="{StaticResource VerticalGridSplitter}" Visibility="{Binding IsPropertiesPaneVisible, Converter={StaticResource BoolVisibility}}"/>
-
-            <Border Grid.Row="0" Grid.Column="4" Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1,0,0,0" Visibility="{Binding IsPropertiesPaneVisible, Converter={StaticResource BoolVisibility}}">
-                <DockPanel>
-                    <Grid DockPanel.Dock="Top" Height="38" Background="{DynamicResource HeaderBackgroundBrush}" Margin="0,0,0,6">
-                        <Grid Margin="12,0,4,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <controls:SelectableTextBlock Grid.Column="0" Text="属性" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
-                            <Grid Grid.Column="1" Margin="8,0,0,0">
-                                <DockPanel Visibility="{Binding IsScriptPropertiesVisible, Converter={StaticResource BoolVisibility}}">
-                                    <controls:SelectableTextBlock DockPanel.Dock="Left" Text="脚本 ID：" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                                    <controls:SelectableTextBlock Text="{Binding ActiveScriptId, Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                </DockPanel>
-                                <DockPanel Visibility="{Binding HasSelectedNode, Converter={StaticResource BoolVisibility}}">
-                                    <controls:SelectableTextBlock DockPanel.Dock="Left" Text="动作 ID：" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                                    <controls:SelectableTextBlock Text="{Binding SelectedNode.Id, Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                </DockPanel>
-                            </Grid>
-                        </Grid>
-                        <Button Content="—" Style="{StaticResource PaneHeaderButton}" HorizontalAlignment="Right" Command="{Binding TogglePropertiesPaneCommand}" ToolTip="最小化属性面板"/>
-                    </Grid>
-                    <controls:SelectableTextBlock Text="在画布中选择一个节点，或右键脚本查看脚本属性" Foreground="{DynamicResource TextSubtleBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="20" Visibility="{Binding HasPropertySelection, Converter={StaticResource InverseBoolVisibility}}"/>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,0,8,8" IsEnabled="{Binding IsProjectEditingEnabled}" Visibility="{Binding IsScriptPropertiesVisible, Converter={StaticResource BoolVisibility}}">
+                    <controls:SelectableTextBlock Text="在画布中选择一个节点，或右键脚本查看脚本属性"
+                                                  Foreground="{DynamicResource TextSubtleBrush}"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  TextWrapping="Wrap"
+                                                  Margin="20"
+                                                  Visibility="{Binding HasPropertySelection, Converter={StaticResource InverseBoolVisibility}}"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                  Padding="14,10,14,14"
+                                  IsEnabled="{Binding IsProjectEditingEnabled}"
+                                  Visibility="{Binding IsScriptPropertiesVisible, Converter={StaticResource BoolVisibility}}">
                         <StackPanel>
-                            <controls:SelectableTextBlock Text="脚本名称" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3"/>
-                            <TextBox Text="{Binding ActiveScriptName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12" ToolTip="脚本名称在项目内必须唯一"/>
-                            <controls:SelectableTextBlock Text="选择作用域" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <controls:SelectableTextBlock Text="脚本名称"
+                                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                                          Margin="0,0,0,3"/>
+                            <TextBox Text="{Binding ActiveScriptName, UpdateSourceTrigger=PropertyChanged}"
+                                     Margin="0,0,0,12"
+                                     ToolTip="脚本名称在项目内必须唯一"/>
+                            <controls:SelectableTextBlock Text="选择作用域"
+                                                          Foreground="{DynamicResource TextSecondaryBrush}"/>
                             <StackPanel Orientation="Horizontal" Margin="4,8,4,4">
-                                <RadioButton GroupName="WindowScopeMode" Content="整个屏幕" IsChecked="{Binding UseWholeScreen, Mode=TwoWay}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,18,0"/>
-                                <RadioButton GroupName="WindowScopeMode" Content="正则匹配窗口" IsChecked="{Binding ScriptWindowScopeEnabled, Mode=TwoWay}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <RadioButton GroupName="WindowScopeMode"
+                                             Content="整个屏幕"
+                                             IsChecked="{Binding UseWholeScreen, Mode=TwoWay}"
+                                             Foreground="{DynamicResource TextPrimaryBrush}"
+                                             Margin="0,0,18,0"/>
+                                <RadioButton GroupName="WindowScopeMode"
+                                             Content="正则匹配窗口"
+                                             IsChecked="{Binding ScriptWindowScopeEnabled, Mode=TwoWay}"
+                                             Foreground="{DynamicResource TextPrimaryBrush}"/>
                             </StackPanel>
                             <StackPanel Visibility="{Binding ScriptWindowScopeEnabled, Converter={StaticResource BoolVisibility}}">
-                                <controls:SelectableTextBlock Text="正则匹配" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,3"/>
+                                <controls:SelectableTextBlock Text="正则匹配"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                              Margin="0,6,0,3"/>
                                 <TextBox Text="{Binding ScriptWindowMatchPattern, UpdateSourceTrigger=PropertyChanged}"/>
-                                <controls:SelectableTextBlock Text="规定要操作哪些窗口" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10" TextWrapping="Wrap" Margin="3,5,3,0"/>
-                                <controls:SelectableTextBlock Text="排除正则匹配" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,3"/>
+                                <controls:SelectableTextBlock Text="规定要操作哪些窗口"
+                                                              Foreground="{DynamicResource TextSubtleBrush}"
+                                                              FontSize="10"
+                                                              TextWrapping="Wrap"
+                                                              Margin="3,5,3,0"/>
+                                <controls:SelectableTextBlock Text="排除正则匹配"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                              Margin="0,10,0,3"/>
                                 <TextBox Text="{Binding ScriptWindowExcludePattern, UpdateSourceTrigger=PropertyChanged}"/>
-                                <controls:SelectableTextBlock Text="从正则匹配结果中排除不需要的匹配目标，留空表示不排除" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10" TextWrapping="Wrap" Margin="3,5,3,0"/>
+                                <controls:SelectableTextBlock Text="从正则匹配结果中排除不需要的匹配目标，留空表示不排除"
+                                                              Foreground="{DynamicResource TextSubtleBrush}"
+                                                              FontSize="10"
+                                                              TextWrapping="Wrap"
+                                                              Margin="3,5,3,0"/>
                             </StackPanel>
-                            <controls:SelectableTextBlock Text="执行方式" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,3"/>
+                            <controls:SelectableTextBlock Text="执行方式"
+                                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                                          Margin="0,10,0,3"/>
                             <ComboBox ItemsSource="{Binding ScriptInteractionModes}"
                                       DisplayMemberPath="Label"
                                       SelectedValuePath="Value"
                                       SelectedValue="{Binding ScriptInteractionMode, Mode=TwoWay}"/>
                             <StackPanel Visibility="{Binding ScriptWindowScopeEnabled, Converter={StaticResource BoolVisibility}}" Margin="0,10,0,0">
-                                <controls:SelectableTextBlock Text="操作流程" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3"/>
-                                <ComboBox ItemsSource="{Binding OperationFlowModes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding ScriptOperationFlow, Mode=TwoWay}"/>
-                                <controls:SelectableTextBlock Text="{Binding ScriptOperationFlowDescription, Mode=OneWay}" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10" TextWrapping="Wrap" Margin="3,5,3,0"/>
+                                <controls:SelectableTextBlock Text="操作流程"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                              Margin="0,0,0,3"/>
+                                <ComboBox ItemsSource="{Binding OperationFlowModes}"
+                                          DisplayMemberPath="Label"
+                                          SelectedValuePath="Value"
+                                          SelectedValue="{Binding ScriptOperationFlow, Mode=TwoWay}"/>
+                                <controls:SelectableTextBlock Text="{Binding ScriptOperationFlowDescription, Mode=OneWay}"
+                                                              Foreground="{DynamicResource TextSubtleBrush}"
+                                                              FontSize="10"
+                                                              TextWrapping="Wrap"
+                                                              Margin="3,5,3,0"/>
                             </StackPanel>
-                            <controls:SelectableTextBlock Text="节点默认等待时间（毫秒）" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,16,0,3"/>
+                            <controls:SelectableTextBlock Text="节点默认等待时间（毫秒）"
+                                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                                          Margin="0,16,0,3"/>
                             <TextBox Text="{Binding ScriptDefaultNodeDelayMs, UpdateSourceTrigger=PropertyChanged}"/>
-                            <controls:SelectableTextBlock Text="设置为 0 表示关闭；显式等待节点仍使用自身等待时间。以上配置只对当前脚本生效。" Foreground="{DynamicResource TextSubtleBrush}" TextWrapping="Wrap" Margin="3,6,3,0"/>
+                            <controls:SelectableTextBlock Text="设置为 0 表示关闭；显式等待节点仍使用自身等待时间。以上配置只对当前脚本生效。"
+                                                          Foreground="{DynamicResource TextSubtleBrush}"
+                                                          TextWrapping="Wrap"
+                                                          Margin="3,6,3,0"/>
                         </StackPanel>
                     </ScrollViewer>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,0,8,8" IsEnabled="{Binding IsProjectEditingEnabled}" Visibility="{Binding HasDetectorConditionSelection, Converter={StaticResource BoolVisibility}}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                  Padding="14,10,14,14"
+                                  IsEnabled="{Binding IsProjectEditingEnabled}"
+                                  Visibility="{Binding HasDetectorConditionSelection, Converter={StaticResource BoolVisibility}}">
                         <StackPanel DataContext="{Binding SelectedNode}">
-                            <controls:SelectableTextBlock Text="{Binding Path=LogicLabel, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource WarningForegroundBrush}" Margin="3,4,3,2"/>
-                            <controls:SelectableTextBlock Text="节点名称" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,3"/>
-                            <TextBox Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10"/>
-                            <controls:SelectableTextBlock Text="直接配置本节点的检测内容，命中后从 true 分支继续，否则从 false 分支继续。" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap" Margin="3,0,3,10"/>
-                              <StackPanel Visibility="{Binding HasImageSearchModeParameter, Converter={StaticResource BoolVisibility}}" Margin="0,8,0,2">
-                                  <controls:SelectableTextBlock Text="匹配范围" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" ToolTip="固定坐标模式只在指定区域内搜索；当前屏幕/窗口模式不使用坐标，直接搜索当前操作范围。"/>
-                                  <ComboBox SelectedValue="{Binding ImageSearchModeParameter.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Tag">
-                                      <ComboBoxItem Tag="fixed" Content="固定坐标"/>
-                                      <ComboBoxItem Tag="current" Content="当前屏幕/窗口"/>
-                                  </ComboBox>
-                              </StackPanel>
-                              <StackPanel Visibility="{Binding HasTextSearchModeParameter, Converter={StaticResource BoolVisibility}}" Margin="0,8,0,2">
-                                  <controls:SelectableTextBlock Text="匹配范围" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" ToolTip="固定坐标模式只在指定区域内识别；当前屏幕/窗口模式不使用坐标，直接识别当前操作范围。"/>
-                                  <ComboBox SelectedValue="{Binding TextSearchModeParameter.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Tag">
-                                      <ComboBoxItem Tag="fixed" Content="固定坐标"/>
-                                      <ComboBoxItem Tag="current" Content="当前屏幕/窗口"/>
-                                  </ComboBox>
-                              </StackPanel>
-                              <StackPanel Visibility="{Binding HasCoordinateParameters, Converter={StaticResource BoolVisibility}}">
-                                  <controls:SelectableTextBlock Text="坐标基准" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3"/>
+                            <controls:SelectableTextBlock Text="{Binding Path=LogicLabel, Mode=OneWay}"
+                                                          FontWeight="SemiBold"
+                                                          Foreground="{DynamicResource WarningForegroundBrush}"
+                                                          Margin="3,0,3,5"/>
+                            <controls:SelectableTextBlock Text="节点名称"
+                                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                                          Margin="0,4,0,3"/>
+                            <TextBox Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}"
+                                     Margin="0,0,0,10"/>
+                            <controls:SelectableTextBlock Text="直接配置本节点的检测内容，命中后从 true 分支继续，否则从 false 分支继续。"
+                                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                                          FontSize="10"
+                                                          TextWrapping="Wrap"
+                                                          Margin="3,0,3,10"/>
+                            <StackPanel Visibility="{Binding HasImageSearchModeParameter, Converter={StaticResource BoolVisibility}}"
+                                        Margin="0,8,0,2">
+                                <controls:SelectableTextBlock Text="匹配范围"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                              Margin="0,0,0,3"
+                                                              ToolTip="固定坐标模式只在指定区域内搜索；当前屏幕/窗口模式不使用坐标，直接搜索当前操作范围。"/>
+                                <ComboBox SelectedValue="{Binding ImageSearchModeParameter.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          SelectedValuePath="Tag">
+                                    <ComboBoxItem Tag="fixed" Content="固定坐标"/>
+                                    <ComboBoxItem Tag="current" Content="当前屏幕/窗口"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding HasTextSearchModeParameter, Converter={StaticResource BoolVisibility}}"
+                                        Margin="0,8,0,2">
+                                <controls:SelectableTextBlock Text="匹配范围"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                              Margin="0,0,0,3"
+                                                              ToolTip="固定坐标模式只在指定区域内识别；当前屏幕/窗口模式不使用坐标，直接识别当前操作范围。"/>
+                                <ComboBox SelectedValue="{Binding TextSearchModeParameter.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          SelectedValuePath="Tag">
+                                    <ComboBoxItem Tag="fixed" Content="固定坐标"/>
+                                    <ComboBoxItem Tag="current" Content="当前屏幕/窗口"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding HasCoordinateParameters, Converter={StaticResource BoolVisibility}}">
+                                <controls:SelectableTextBlock Text="坐标基准"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                              Margin="0,0,0,3"/>
                                 <ItemsControl ItemsSource="{Binding CoordinateParameters}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <ComboBox SelectedValue="{Binding Value, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Tag">
+                                            <ComboBox SelectedValue="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
+                                                      SelectedValuePath="Tag">
                                                 <ComboBoxItem Tag="followScript" Content="跟随脚本"/>
                                                 <ComboBoxItem Tag="absolute" Content="强制绝对"/>
                                                 <ComboBoxItem Tag="relative" Content="强制相对"/>
                                             </ComboBox>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
-                                 </ItemsControl>
-                             </StackPanel>
-                              <StackPanel Visibility="{Binding HasImageMatchEngineParameter, Converter={StaticResource BoolVisibility}}" Margin="0,8,0,2">
-                                  <controls:SelectableTextBlock Text="图像匹配模式" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" ToolTip="选择图判断使用自实现算法或 OpenCV 模板匹配"/>
-                                 <ComboBox SelectedValue="{Binding ImageMatchEngineParameter.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Tag">
-                                     <ComboBoxItem Tag="custom" Content="自实现"/>
-                                     <ComboBoxItem Tag="opencv" Content="OpenCV"/>
-                                  </ComboBox>
-                              </StackPanel>
-                              <StackPanel Visibility="{Binding HasOcrEngineParameter, Converter={StaticResource BoolVisibility}}" Margin="0,8,0,2">
-                                  <controls:SelectableTextBlock Text="文本识别引擎" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" ToolTip="本地 OCR 当前为占位实现；Gemini OCR 使用全局 Gemini 配置。"/>
-                                  <ComboBox SelectedValue="{Binding OcrEngineParameter.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Tag">
-                                      <ComboBoxItem Tag="local" Content="本地 OCR（占位）"/>
-                                      <ComboBoxItem Tag="gemini" Content="Gemini OCR"/>
-                                  </ComboBox>
-                              </StackPanel>
-                             <StackPanel Visibility="{Binding HasConfidenceParameter, Converter={StaticResource BoolVisibility}}" Margin="0,8,0,2">
+                                </ItemsControl>
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding HasImageMatchEngineParameter, Converter={StaticResource BoolVisibility}}"
+                                        Margin="0,8,0,2">
+                                <controls:SelectableTextBlock Text="图像匹配模式"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                              Margin="0,0,0,3"
+                                                              ToolTip="选择图判断使用自实现算法或 OpenCV 模板匹配"/>
+                                <ComboBox SelectedValue="{Binding ImageMatchEngineParameter.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          SelectedValuePath="Tag">
+                                    <ComboBoxItem Tag="custom" Content="自实现"/>
+                                    <ComboBoxItem Tag="opencv" Content="OpenCV"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding HasOcrEngineParameter, Converter={StaticResource BoolVisibility}}"
+                                        Margin="0,8,0,2">
+                                <controls:SelectableTextBlock Text="文本识别引擎"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                              Margin="0,0,0,3"
+                                                              ToolTip="本地 OCR 当前为占位实现；Gemini OCR 使用全局 Gemini 配置。"/>
+                                <ComboBox SelectedValue="{Binding OcrEngineParameter.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          SelectedValuePath="Tag">
+                                    <ComboBoxItem Tag="local" Content="本地 OCR（占位）"/>
+                                    <ComboBoxItem Tag="gemini" Content="Gemini OCR"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding HasConfidenceParameter, Converter={StaticResource BoolVisibility}}"
+                                        Margin="0,8,0,2">
                                 <DockPanel Margin="0,0,0,3">
-                                    <controls:SelectableTextBlock Text="{Binding ConfidenceLabel, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="{Binding ConfidenceHint, Mode=OneWay}"/>
-                                    <controls:SelectableTextBlock DockPanel.Dock="Right" Text="{Binding ConfidenceParameter.Value, Mode=OneWay, Converter={StaticResource PercentText}}" Foreground="{DynamicResource AccentForegroundBrush}" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                                    <controls:SelectableTextBlock Text="{Binding ConfidenceLabel, Mode=OneWay}"
+                                                                  Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                  ToolTip="{Binding ConfidenceHint, Mode=OneWay}"/>
+                                    <controls:SelectableTextBlock DockPanel.Dock="Right"
+                                                                  Text="{Binding ConfidenceParameter.Value, Mode=OneWay, Converter={StaticResource PercentText}}"
+                                                                  Foreground="{DynamicResource AccentForegroundBrush}"
+                                                                  FontWeight="SemiBold"
+                                                                  Margin="8,0,0,0"/>
                                 </DockPanel>
-                                <Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5"
+                                <Slider Minimum="0"
+                                        Maximum="100"
+                                        TickFrequency="1"
+                                        IsSnapToTickEnabled="True"
+                                        SmallChange="1"
+                                        LargeChange="5"
                                         Value="{Binding ConfidenceParameter.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource StringPercent}}"
                                         ToolTip="{Binding ConfidenceHint, Mode=OneWay}"/>
-                                <controls:SelectableTextBlock Text="拖动滑块降低阈值可增强抗噪能力，但可能增加误判。" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10" TextWrapping="Wrap" Margin="3,2,3,0"/>
+                                <controls:SelectableTextBlock Text="拖动滑块降低阈值可增强抗噪能力，但可能增加误判。"
+                                                              Foreground="{DynamicResource TextSubtleBrush}"
+                                                              FontSize="10"
+                                                              TextWrapping="Wrap"
+                                                              Margin="3,2,3,0"/>
                             </StackPanel>
-                            <controls:SelectableTextBlock Text="数值参数" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3"/>
-                            <Border BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6" Margin="0,0,0,4">
+                            <controls:SelectableTextBlock Text="数值参数"
+                                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                                          Margin="0,0,0,3"/>
+                            <Border BorderBrush="{DynamicResource PanelBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="6"
+                                    Margin="0,0,0,4">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Content="{Binding DataContext.SelectedNode.CoordinatePickButtonLabel, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            Command="{Binding DataContext.PickCoordinateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            Visibility="{Binding DataContext.SelectedNode.CanPickCoordinate, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolVisibility}}"
-                                            Width="82" Margin="8,0,0,0" Padding="4,3" ToolTip="{Binding DataContext.SelectedNode.CoordinatePickButtonToolTip, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                    <Button DockPanel.Dock="Right"
+                                            Content="{Binding DataContext.SelectedNode.CoordinatePickButtonLabel, RelativeSource={RelativeSource AncestorType={x:Type ScrollViewer}}}"
+                                            Command="{Binding DataContext.PickCoordinateCommand, RelativeSource={RelativeSource AncestorType={x:Type ScrollViewer}}}"
+                                            Visibility="{Binding DataContext.SelectedNode.CanPickCoordinate, RelativeSource={RelativeSource AncestorType={x:Type ScrollViewer}}, Converter={StaticResource BoolVisibility}}"
+                                            Width="82"
+                                            Margin="8,0,0,0"
+                                            Padding="4,3"
+                                            ToolTip="{Binding DataContext.SelectedNode.CoordinatePickButtonToolTip, RelativeSource={RelativeSource AncestorType={x:Type ScrollViewer}}}"/>
                                     <ItemsControl ItemsSource="{Binding NumericParameters}">
                                         <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel/>
+                                            </ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <StackPanel Width="112" Margin="0,2,6,2">
-                                                    <controls:SelectableTextBlock Text="{Binding DisplayName, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="{Binding Description}"/>
+                                                    <controls:SelectableTextBlock Text="{Binding DisplayName, Mode=OneWay}"
+                                                                                  Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                                  ToolTip="{Binding Description}"/>
                                                     <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"/>
                                                 </StackPanel>
                                             </DataTemplate>
@@ -421,34 +1185,55 @@
                                     </ItemsControl>
                                 </DockPanel>
                             </Border>
-                            <controls:SelectableTextBlock Text="文本参数" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,3"/>
+                            <controls:SelectableTextBlock Text="文本参数"
+                                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                                          Margin="0,8,0,3"/>
                             <ItemsControl ItemsSource="{Binding TextParameters}">
                                 <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel/>
+                                    </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Width="280" Margin="0,3">
-                                            <controls:SelectableTextBlock Text="{Binding Path=DisplayName, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="{Binding Description}"/>
+                                        <StackPanel Width="400" Margin="0,3">
+                                            <controls:SelectableTextBlock Text="{Binding Path=DisplayName, Mode=OneWay}"
+                                                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                          ToolTip="{Binding Description}"/>
                                             <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"/>
                                         </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <controls:SelectableTextBlock Text="命中输出 true，未命中输出 false。" Foreground="{DynamicResource TextSubtleBrush}" FontSize="10" TextWrapping="Wrap" Margin="3,6,3,12"/>
+                            <controls:SelectableTextBlock Text="命中输出 true，未命中输出 false。"
+                                                          Foreground="{DynamicResource TextSubtleBrush}"
+                                                          FontSize="10"
+                                                          TextWrapping="Wrap"
+                                                          Margin="3,6,3,12"/>
                         </StackPanel>
                     </ScrollViewer>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,0,8,8" IsEnabled="{Binding IsProjectEditingEnabled}" Visibility="{Binding IsRegularNodeSelection, Converter={StaticResource BoolVisibility}}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                  Padding="14,10,14,14"
+                                  IsEnabled="{Binding IsProjectEditingEnabled}"
+                                  Visibility="{Binding IsRegularNodeSelection, Converter={StaticResource BoolVisibility}}">
                         <StackPanel DataContext="{Binding SelectedNode}">
-                            <controls:SelectableTextBlock Text="节点名称" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3"/>
-                            <TextBox Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12"/>
-                            <controls:SelectableTextBlock Text="参数配置" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,12,0,4"/>
+                            <controls:SelectableTextBlock Text="节点名称"
+                                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                                          Margin="0,0,0,3"/>
+                            <TextBox Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}"
+                                     Margin="0,0,0,12"/>
+                            <controls:SelectableTextBlock Text="参数配置"
+                                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                                          Margin="0,8,0,4"/>
                             <StackPanel Visibility="{Binding HasCoordinateParameters, Converter={StaticResource BoolVisibility}}">
-                                <controls:SelectableTextBlock Text="坐标基准" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3"/>
+                                <controls:SelectableTextBlock Text="坐标基准"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                              Margin="0,0,0,3"/>
                                 <ItemsControl ItemsSource="{Binding CoordinateParameters}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <ComboBox SelectedValue="{Binding Value, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Tag">
+                                            <ComboBox SelectedValue="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
+                                                      SelectedValuePath="Tag">
                                                 <ComboBoxItem Tag="followScript" Content="跟随脚本"/>
                                                 <ComboBoxItem Tag="absolute" Content="强制绝对"/>
                                                 <ComboBoxItem Tag="relative" Content="强制相对"/>
@@ -458,21 +1243,35 @@
                                 </ItemsControl>
                             </StackPanel>
                             <StackPanel Visibility="{Binding HasNumericParameters, Converter={StaticResource BoolVisibility}}">
-                                <controls:SelectableTextBlock Text="数值参数" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3"/>
-                                <Border BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6" Margin="0,0,0,4">
+                                <controls:SelectableTextBlock Text="数值参数"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                              Margin="0,0,0,3"/>
+                                <Border BorderBrush="{DynamicResource PanelBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="4"
+                                        Padding="6"
+                                        Margin="0,0,0,4">
                                     <DockPanel>
-                                        <Button DockPanel.Dock="Right" Content="{Binding DataContext.SelectedNode.CoordinatePickButtonLabel, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                Command="{Binding DataContext.PickCoordinateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                Visibility="{Binding DataContext.SelectedNode.CanPickCoordinate, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolVisibility}}"
-                                                Width="82" Margin="8,0,0,0" Padding="4,3" ToolTip="{Binding DataContext.SelectedNode.CoordinatePickButtonToolTip, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                        <Button DockPanel.Dock="Right"
+                                                Content="{Binding DataContext.SelectedNode.CoordinatePickButtonLabel, RelativeSource={RelativeSource AncestorType={x:Type ScrollViewer}}}"
+                                                Command="{Binding DataContext.PickCoordinateCommand, RelativeSource={RelativeSource AncestorType={x:Type ScrollViewer}}}"
+                                                Visibility="{Binding DataContext.SelectedNode.CanPickCoordinate, RelativeSource={RelativeSource AncestorType={x:Type ScrollViewer}}, Converter={StaticResource BoolVisibility}}"
+                                                Width="82"
+                                                Margin="8,0,0,0"
+                                                Padding="4,3"
+                                                ToolTip="{Binding DataContext.SelectedNode.CoordinatePickButtonToolTip, RelativeSource={RelativeSource AncestorType={x:Type ScrollViewer}}}"/>
                                         <ItemsControl ItemsSource="{Binding NumericParameters}">
                                             <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel/>
+                                                </ItemsPanelTemplate>
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <StackPanel Width="112" Margin="0,2,6,2">
-                                                        <controls:SelectableTextBlock Text="{Binding DisplayName, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="{Binding Description}"/>
+                                                    <StackPanel Width="118" Margin="0,2,6,2">
+                                                        <controls:SelectableTextBlock Text="{Binding DisplayName, Mode=OneWay}"
+                                                                                      Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                                      ToolTip="{Binding Description}"/>
                                                         <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"/>
                                                     </StackPanel>
                                                 </DataTemplate>
@@ -482,24 +1281,28 @@
                                 </Border>
                             </StackPanel>
                             <StackPanel Visibility="{Binding HasTextParameters, Converter={StaticResource BoolVisibility}}">
-                                <controls:SelectableTextBlock Text="文本参数" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,3"/>
+                                <controls:SelectableTextBlock Text="文本参数"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                              Margin="0,8,0,3"/>
                                 <ItemsControl ItemsSource="{Binding TextParameters}">
                                     <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel/>
+                                        </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Grid Margin="0,3,6,3">
                                                 <Grid.Style>
                                                     <Style TargetType="Grid">
-                                                        <Setter Property="Width" Value="136"/>
+                                                        <Setter Property="Width" Value="150"/>
                                                         <Style.Triggers>
                                                             <MultiDataTrigger>
                                                                 <MultiDataTrigger.Conditions>
                                                                     <Condition Binding="{Binding Name}" Value="path"/>
-                                                                    <Condition Binding="{Binding DataContext.SelectedNode.CanPickProgramPath, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"/>
+                                                                    <Condition Binding="{Binding DataContext.SelectedNode.CanPickProgramPath, RelativeSource={RelativeSource AncestorType={x:Type ScrollViewer}}}" Value="True"/>
                                                                 </MultiDataTrigger.Conditions>
-                                                                <Setter Property="Width" Value="280"/>
+                                                                <Setter Property="Width" Value="400"/>
                                                             </MultiDataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -508,11 +1311,17 @@
                                                     <RowDefinition Height="Auto"/>
                                                     <RowDefinition Height="Auto"/>
                                                 </Grid.RowDefinitions>
-                                                <controls:SelectableTextBlock Text="{Binding Path=DisplayName, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="{Binding Description}"/>
+                                                <controls:SelectableTextBlock Text="{Binding Path=DisplayName, Mode=OneWay}"
+                                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                              ToolTip="{Binding Description}"/>
                                                 <DockPanel Grid.Row="1">
-                                                    <Button DockPanel.Dock="Right" Content="选择..."
-                                                            Command="{Binding DataContext.SelectProgramPathCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                            Width="58" Margin="6,0,0,0" Padding="4,2" ToolTip="选择要启动的程序文件">
+                                                    <Button DockPanel.Dock="Right"
+                                                            Content="选择..."
+                                                            Command="{Binding DataContext.SelectProgramPathCommand, RelativeSource={RelativeSource AncestorType={x:Type ScrollViewer}}}"
+                                                            Width="58"
+                                                            Margin="6,0,0,0"
+                                                            Padding="4,2"
+                                                            ToolTip="选择要启动的程序文件">
                                                         <Button.Style>
                                                             <Style TargetType="Button">
                                                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -520,7 +1329,7 @@
                                                                     <MultiDataTrigger>
                                                                         <MultiDataTrigger.Conditions>
                                                                             <Condition Binding="{Binding Name}" Value="path"/>
-                                                                            <Condition Binding="{Binding DataContext.SelectedNode.CanPickProgramPath, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"/>
+                                                                            <Condition Binding="{Binding DataContext.SelectedNode.CanPickProgramPath, RelativeSource={RelativeSource AncestorType={x:Type ScrollViewer}}}" Value="True"/>
                                                                         </MultiDataTrigger.Conditions>
                                                                         <Setter Property="Visibility" Value="Visible"/>
                                                                     </MultiDataTrigger>
@@ -536,23 +1345,36 @@
                                 </ItemsControl>
                             </StackPanel>
                             <StackPanel Visibility="{Binding HasChoiceParameters, Converter={StaticResource BoolVisibility}}">
-                                <controls:SelectableTextBlock Text="枚举参数" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,3"/>
+                                <controls:SelectableTextBlock Text="枚举参数"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                              Margin="0,8,0,3"/>
                                 <ItemsControl ItemsSource="{Binding ChoiceParameters}">
                                     <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel/>
+                                        </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <StackPanel Width="136" Margin="0,3,6,3">
-                                                <controls:SelectableTextBlock Text="{Binding Path=DisplayName, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="{Binding Description}"/>
-                                                <ComboBox SelectedValue="{Binding Value, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Tag">
+                                            <StackPanel Width="178" Margin="0,3,8,3">
+                                                <controls:SelectableTextBlock Text="{Binding Path=DisplayName, Mode=OneWay}"
+                                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                              ToolTip="{Binding Description}"/>
+                                                <ComboBox SelectedValue="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
+                                                          SelectedValuePath="Tag">
                                                     <ComboBox.Style>
                                                         <Style TargetType="ComboBox">
                                                             <Setter Property="Visibility" Value="Collapsed"/>
                                                             <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding Name}" Value="button"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
-                                                                <DataTrigger Binding="{Binding Name}" Value="level"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
-                                                                <DataTrigger Binding="{Binding Name}" Value="imageMatchEngine"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                                                <DataTrigger Binding="{Binding Name}" Value="button">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Name}" Value="level">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Name}" Value="imageMatchEngine">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
                                                     </ComboBox.Style>
@@ -561,7 +1383,9 @@
                                                             <Style TargetType="ComboBoxItem">
                                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="imageMatchEngine"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="imageMatchEngine">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </ComboBoxItem.Style>
@@ -571,7 +1395,9 @@
                                                             <Style TargetType="ComboBoxItem">
                                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="imageMatchEngine"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="imageMatchEngine">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </ComboBoxItem.Style>
@@ -581,7 +1407,9 @@
                                                             <Style TargetType="ComboBoxItem">
                                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="button"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="button">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </ComboBoxItem.Style>
@@ -591,7 +1419,9 @@
                                                             <Style TargetType="ComboBoxItem">
                                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="button"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="button">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </ComboBoxItem.Style>
@@ -601,7 +1431,9 @@
                                                             <Style TargetType="ComboBoxItem">
                                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="button"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="button">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </ComboBoxItem.Style>
@@ -611,7 +1443,9 @@
                                                             <Style TargetType="ComboBoxItem">
                                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="level"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="level">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </ComboBoxItem.Style>
@@ -621,7 +1455,9 @@
                                                             <Style TargetType="ComboBoxItem">
                                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="level"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="level">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </ComboBoxItem.Style>
@@ -631,7 +1467,9 @@
                                                             <Style TargetType="ComboBoxItem">
                                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="level"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="level">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </ComboBoxItem.Style>
@@ -641,7 +1479,9 @@
                                                             <Style TargetType="ComboBoxItem">
                                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="level"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBox}, Path=DataContext.Name}" Value="level">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </ComboBoxItem.Style>
@@ -653,22 +1493,32 @@
                                 </ItemsControl>
                             </StackPanel>
                             <StackPanel Visibility="{Binding HasBooleanParameters, Converter={StaticResource BoolVisibility}}">
-                                <controls:SelectableTextBlock Text="开关参数" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,3"/>
+                                <controls:SelectableTextBlock Text="开关参数"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                              Margin="0,8,0,3"/>
                                 <ItemsControl ItemsSource="{Binding BooleanParameters}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <CheckBox Content="{Binding DisplayName}" IsChecked="{Binding BooleanValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3" ToolTip="{Binding Description}"/>
+                                            <CheckBox Content="{Binding DisplayName}"
+                                                      IsChecked="{Binding BooleanValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      Foreground="{DynamicResource TextPrimaryBrush}"
+                                                      Margin="0,3"
+                                                      ToolTip="{Binding Description}"/>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
                             <StackPanel Visibility="{Binding HasOtherParameters, Converter={StaticResource BoolVisibility}}">
-                                <controls:SelectableTextBlock Text="其他参数" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,3"/>
+                                <controls:SelectableTextBlock Text="其他参数"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                              Margin="0,8,0,3"/>
                                 <ItemsControl ItemsSource="{Binding OtherParameters}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <StackPanel Margin="0,3">
-                                                <controls:SelectableTextBlock Text="{Binding Path=DisplayName, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="{Binding Description}"/>
+                                                <controls:SelectableTextBlock Text="{Binding Path=DisplayName, Mode=OneWay}"
+                                                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                              ToolTip="{Binding Description}"/>
                                                 <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"/>
                                             </StackPanel>
                                         </DataTemplate>
@@ -679,35 +1529,82 @@
                     </ScrollViewer>
                 </DockPanel>
             </Border>
+        </Popup>
+        <Popup x:Name="LogsPopup"
+               Placement="Bottom"
+               PlacementTarget="{Binding ElementName=LogsButton}"
+               VerticalOffset="8"
+               AllowsTransparency="True"
+               PopupAnimation="Fade"
+               StaysOpen="False"
+               DataContext="{Binding DataContext, ElementName=LogsButton}"
+               Closed="TopPopupClosed">
+            <Border Style="{StaticResource FloatingPanelStyle}"
+                    Width="640"
+                    Height="300">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top"
+                            Height="42"
+                            Background="{DynamicResource SubtleSurfaceBrush}"
+                            BorderBrush="{DynamicResource WorkspaceBorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            CornerRadius="8,8,0,0">
+                        <DockPanel Margin="12,0,7,0">
+                            <Button DockPanel.Dock="Right"
+                                    Style="{StaticResource PanelCloseButtonStyle}"
+                                    Command="{Binding ToggleOutputPaneCommand}"
+                                    ToolTip="关闭运行日志"
+                                    AutomationProperties.Name="关闭运行日志">
+                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets"/>
+                            </Button>
+                            <StackPanel DockPanel.Dock="Right"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,12,0">
+                                <controls:SelectableTextBlock Text="当前节点："
+                                                              Foreground="{DynamicResource TextSubtleBrush}"
+                                                              VerticalAlignment="Center"/>
+                                <controls:SelectableTextBlock Text="{Binding Path=CurrentNodeText, Mode=OneWay}"
+                                                              Margin="0,0,14,0"
+                                                              MaxWidth="100"
+                                                              TextTrimming="CharacterEllipsis"
+                                                              VerticalAlignment="Center"/>
+                                <controls:SelectableTextBlock Text="耗时："
+                                                              Foreground="{DynamicResource TextSubtleBrush}"
+                                                              VerticalAlignment="Center"/>
+                                <controls:SelectableTextBlock Text="{Binding Path=ElapsedText, Mode=OneWay}"
+                                                              VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE756;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="14"
+                                           Foreground="{DynamicResource AccentForegroundBrush}"
+                                           Margin="0,0,7,0"/>
+                                <controls:SelectableTextBlock Text="运行日志"
+                                                              FontSize="13"
+                                                              FontWeight="SemiBold"
+                                                              VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
 
-            <GridSplitter Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="5" Style="{StaticResource HorizontalGridSplitter}" Visibility="{Binding IsOutputPaneVisible, Converter={StaticResource BoolVisibility}}"/>
-
-            <Border Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="5" Background="{DynamicResource HeaderBackgroundBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,1,0,0" Visibility="{Binding IsOutputPaneVisible, Converter={StaticResource BoolVisibility}}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="38"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-                    <DockPanel Grid.Row="0" Margin="10,0">
-                        <controls:SelectableTextBlock Text="运行日志" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <Button Content="—" Style="{StaticResource PaneHeaderButton}" DockPanel.Dock="Right" Command="{Binding ToggleOutputPaneCommand}" ToolTip="最小化运行日志"/>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                            <controls:SelectableTextBlock Text="当前节点：" Foreground="{DynamicResource TextSubtleBrush}"/>
-                            <controls:SelectableTextBlock Text="{Binding Path=CurrentNodeText, Mode=OneWay}" Margin="0,0,18,0"/>
-                            <controls:SelectableTextBlock Text="耗时：" Foreground="{DynamicResource TextSubtleBrush}"/>
-                            <controls:SelectableTextBlock Text="{Binding Path=ElapsedText, Mode=OneWay}"/>
-                        </StackPanel>
-                    </DockPanel>
-                    <ListBox Grid.Row="1" ItemsSource="{Binding Logs}" Background="{DynamicResource LogBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderThickness="0" Padding="10,4" FontFamily="Consolas" FontSize="12">
+                    <ListBox ItemsSource="{Binding Logs}"
+                             Background="{DynamicResource LogBackgroundBrush}"
+                             Foreground="{DynamicResource TextPrimaryBrush}"
+                             BorderThickness="0"
+                             Padding="12,6"
+                             FontFamily="Consolas"
+                             FontSize="12">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <controls:SelectableTextBlock Text="{Binding Path=DisplayText, Mode=OneWay}" TextWrapping="Wrap"/>
+                                <controls:SelectableTextBlock Text="{Binding Path=DisplayText, Mode=OneWay}"
+                                                              TextWrapping="Wrap"/>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                </Grid>
+                </DockPanel>
             </Border>
-        </Grid>
-        </Grid>
-    </DockPanel>
+        </Popup>
+    </Grid>
 </Window>

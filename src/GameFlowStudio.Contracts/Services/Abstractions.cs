@@ -212,10 +212,10 @@ public sealed class AppSettings
     public double PropertiesPaneWidth { get; set; } = 320;
     public double OutputPaneHeight { get; set; } = 220;
     public bool IsProjectFilesPaneVisible { get; set; } = false;
-    public bool IsScriptListPaneVisible { get; set; } = true;
-    public bool IsToolboxPaneVisible { get; set; } = true;
+    public bool IsScriptListPaneVisible { get; set; } = false;
+    public bool IsToolboxPaneVisible { get; set; } = false;
     public bool IsPropertiesPaneVisible { get; set; } = false;
-    public bool IsOutputPaneVisible { get; set; } = true;
+    public bool IsOutputPaneVisible { get; set; } = false;
     public string StepCategoryLayout { get; set; } = "vertical";
     public double? WindowLeft { get; set; }
     public double? WindowTop { get; set; }

@@ -266,7 +266,7 @@ function EditorCanvas() {
       || (contextMenu.target === 'edge' && contextMenu.targetId !== null && edges.some(edge => edge.id === contextMenu.targetId)))
 
   return <div className="editor" onPointerDownCapture={onEditorPointerDownCapture} onClick={() => setContextMenu(null)} onContextMenu={event => event.preventDefault()}>
-    {document.nodes.length === 0 && <div className="empty-hint"><div><strong>从左侧工具箱添加节点</strong><br />连接节点后即可保存并运行自动化流程</div></div>}
+    {document.nodes.length === 0 && <div className="empty-hint"><div><strong>暂无节点</strong><br />从顶部工具栏添加操作卡片</div></div>}
     <ReactFlow
       nodes={document.nodes} edges={renderEdges} nodeTypes={nodeTypes}
       onNodesChange={document.onNodesChange} onEdgesChange={document.onEdgesChange}
@@ -277,7 +277,7 @@ function EditorCanvas() {
       proOptions={{ hideAttribution: true }}
       minZoom={.2} maxZoom={1.5}>
       <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="var(--canvas-grid)" />
-      <Controls showInteractive={false} position="bottom-left">
+      <Controls showInteractive={false} position="top-left">
         <ControlButton className="organize-control-button" onClick={document.arrangeNodes} disabled={document.readOnly || document.nodes.length < 2} aria-label="紧凑整理流程" title="紧凑整理并聚焦流程">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <rect x="3" y="3" width="6" height="5" rx="1" />

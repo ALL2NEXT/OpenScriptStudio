@@ -168,7 +168,7 @@
                         <Border Style="{StaticResource HelpCardStyle}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource CardTitleStyle}" Text="1. 建立项目"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 在“项目文件”面板点击“+”新建项目，或点击文件夹按钮打开已有的 .gflow 项目。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击顶部“项目”，可从下拉面板新建项目或打开已有的 .gflow 项目。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 新项目会自动创建“主流程”，并在画布放入已经连接的“开始”和“结束”节点。"/>
                             </StackPanel>
                         </Border>
@@ -176,17 +176,17 @@
                         <Border Style="{StaticResource HelpCardStyle}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource CardTitleStyle}" Text="2. 添加并连接步骤"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击左侧“操作卡片”面板中的按钮，把操作节点添加到当前画布。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击顶部“添加操作”，在展开的操作卡片栏中选择节点并添加到画布。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 将节点按“开始 → 操作或判断 → 结束”的顺序连接。判断节点需要分别连接“是”和“否”分支。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 选中节点后，在右侧“属性”面板填写按键、坐标、窗口标题、等待时间等参数。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 选中节点后，点击顶部“属性”，在弹出面板填写按键、坐标、窗口标题、等待时间等参数。"/>
                             </StackPanel>
                         </Border>
 
                         <Border Style="{StaticResource HelpCardStyle}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource CardTitleStyle}" Text="3. 保存并试运行"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击项目面板顶部的保存按钮；首次保存需要选择 .gflow 文件位置。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击“调试运行”可留在编辑器中观察节点高亮和日志；确认无误后，可使用“运行”进入轻量运行窗口。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 在顶部“项目”面板点击“保存项目”；首次保存需要选择 .gflow 文件位置。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击“编辑器运行”可留在画布中观察节点高亮和日志；确认无误后，可使用“独立运行”进入轻量运行窗口。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 自动化会真实操作鼠标、键盘和窗口，运行前请保存其他软件中的重要内容。"/>
                             </StackPanel>
                         </Border>
@@ -210,7 +210,7 @@
                         <Border Style="{StaticResource HelpCardStyle}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource CardTitleStyle}" Text="项目文件"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 项目面板顶部依次是新建、打开、保存、另存为。当前项目卡片不是历史列表，单击它会打开项目选择窗口。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 顶部“项目”面板提供新建、打开、保存、另存为。当前项目卡片不是历史列表，单击它会打开项目选择窗口。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 首次“保存”会要求选择路径；之后“保存”写回原文件，“另存为”始终选择新路径。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 保存时会收集当前画布的最新内容，并把项目中的全部脚本一起写入文件。"/>
                             </StackPanel>
@@ -219,7 +219,7 @@
                         <Border Style="{StaticResource HelpCardStyle}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource CardTitleStyle}" Text="脚本管理"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 左键单击脚本卡片进行切换；点击脚本列表右侧“+”创建新脚本。项目至少保留一个脚本。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 左键单击脚本卡片进行切换；点击脚本面板中的“新建脚本”创建新脚本。项目至少保留一个脚本。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 右键脚本可打开“复制、属性、删除”。脚本名称会在当前项目内自动保持唯一。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• “属性”可设置脚本名称、选择作用域、执行方式、操作流程和默认节点等待时间。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 默认节点等待时间是普通节点之间的统一间隔；“等待”节点仍使用自己的等待时长。设为 0 可关闭默认间隔。"/>
@@ -266,10 +266,10 @@
                         <Border Style="{StaticResource HelpCardStyle}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource CardTitleStyle}" Text="编辑流程"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击操作卡片会在画布添加节点；选中节点后，在右侧修改显示名称和操作参数。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击顶部操作卡片会在画布添加节点；选中节点后，在顶部“属性”面板修改显示名称和操作参数。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 节点右键菜单提供复制、删除和属性；画布空白处右键可粘贴节点。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 判断节点输出“是 / 否”两条分支。流程不允许形成循环，跳转节点用于跳到指定脚本或指定节点。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 左下角“整理”会紧凑排列节点并聚焦完整流程，适合在节点较多或画布散乱时使用。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 画布左上角“整理”会紧凑排列节点并聚焦完整流程，适合在节点较多或画布散乱时使用。"/>
                             </StackPanel>
                         </Border>
 
@@ -298,7 +298,7 @@
                             <StackPanel>
                                 <TextBlock Style="{StaticResource CardTitleStyle}" Text="录制步骤"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="1. 先切换到需要追加操作的脚本。脚本应有一个带输入连接的“结束”节点；如果有多个结束节点，先选中目标结束节点。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="2. 点击当前脚本卡片右侧的“录制”，选择“基于屏幕”或“基于窗口”。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="2. 点击顶部“录制”或脚本面板中当前脚本卡片的“录制”，选择“基于屏幕”或“基于窗口”。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="3. 窗口模式需要从列表选择目标应用；随后在目标应用中执行点击、拖动、滚轮和键盘操作。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="4. 按 F7 或点击“停止”结束。录制步骤会插到目标结束节点之前，并加入“录制开始 / 录制结束”标记。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="5. 录制生成的点击、拖动、滚轮和按键跟随当前脚本的执行方式。检查节点和连线后手动保存项目。"/>
@@ -493,9 +493,9 @@
 
                         <Border Style="{StaticResource HelpCardStyle}">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource CardTitleStyle}" Text="左侧导航与面板"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 左侧的项目、脚本、操作卡片图标用于切换左侧栏内容；属性和日志图标用于显示或隐藏各自面板。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 拖动左侧栏、属性面板和运行日志旁的分隔条，可调整它们占用的空间。"/>
+                                <TextBlock Style="{StaticResource CardTitleStyle}" Text="顶部工具栏与面板"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 项目、脚本、操作卡片、属性和日志都集中在窗口顶部；点击后从按钮下方展开对应面板。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 顶部面板一次只展开一个，点击外部或关闭按钮即可收起，画布会始终保持完整宽度。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 录制或运行期间，与项目和脚本有关的编辑操作会暂时禁用，结束后自动恢复。"/>
                             </StackPanel>
                         </Border>
@@ -505,9 +505,8 @@
                                 <TextBlock Style="{StaticResource CardTitleStyle}" Text="全局设置"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 默认项目目录：新建、打开和保存项目时优先使用的文件夹。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• Gemini OCR API 密钥：供文本判断的 Gemini OCR 模式使用。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 启动左侧栏：决定软件下次启动时默认显示项目文件、脚本列表或操作卡片。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 操作卡片“竖向 / 横向”：只改变左侧栏中分类的排列方式，不改变画布流程方向，也不等于整理画布。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 软件采用 Windows 10 浅色风格，面板可通过左侧图标调整显示。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 启动时顶部面板默认收起，流程画布直接占据工具栏下方的主要区域。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 顶部面板不会挤压画布；展开、切换或关闭面板后，画布位置保持不变。"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>

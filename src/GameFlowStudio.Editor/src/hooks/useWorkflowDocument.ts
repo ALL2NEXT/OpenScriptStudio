@@ -138,7 +138,12 @@ export function useWorkflowDocument() {
       const message = error instanceof Error ? error.message : String(error)
       postBridgeMessage('editor_error', { type: 'add_node', message: `Unable to calculate node position: ${message}` })
     }
-    setNodes(current => [...current, { id: nextActionId(current), type: 'gameNode', position, data: { nodeType, displayName: nodeLabels[nodeType], parameters: structuredClone(defaultParameters[nodeType]) } }])
+    setNodes(current => [...current, {
+      id: nextActionId(current),
+      type: 'gameNode',
+      position: findAvailableNodePosition(position, current),
+      data: { nodeType, displayName: nodeLabels[nodeType], parameters: structuredClone(defaultParameters[nodeType]) },
+    }])
     markChanged()
   }, [flow, markChanged, readOnly, setNodes])
 
@@ -300,6 +305,21 @@ function isPersistentNodeChange(change: NodeChange<GameFlowNode>): boolean {
 
 function isPersistentEdgeChange(change: EdgeChange<Edge>): boolean {
   return change.type === 'add' || change.type === 'remove' || change.type === 'replace'
+}
+
+function findAvailableNodePosition(origin: { x: number; y: number }, nodes: GameFlowNode[]) {
+  const occupied = nodes.filter(node => !node.data.group && !node.hidden)
+  for (let row = 0; row < 12; row++) {
+    const columns = row === 0 ? [0] : row % 2 === 1 ? [0, -1, 1] : [0, 1, -1]
+    for (const column of columns) {
+      const candidate = { x: origin.x + column * 150, y: origin.y + row * 88 }
+      const overlaps = occupied.some(node =>
+        Math.abs(node.position.x - candidate.x) < 140
+        && Math.abs(node.position.y - candidate.y) < 68)
+      if (!overlaps) return candidate
+    }
+  }
+  return { x: origin.x, y: origin.y + occupied.length * 88 }
 }
 
 function renderedNodesMatchRequest(

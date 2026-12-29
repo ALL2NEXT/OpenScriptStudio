@@ -323,8 +323,28 @@ public sealed class MainViewModel : ObservableObject
         }
     }
     public bool IsToolboxPaneVisible { get => _isToolboxPaneVisible; private set { if (Set(ref _isToolboxPaneVisible, value)) RaiseLeftSidebarLayout(); } }
-    public bool IsPropertiesPaneVisible { get => _isPropertiesPaneVisible; private set { if (Set(ref _isPropertiesPaneVisible, value)) { Raise(nameof(PropertiesPaneMinWidth)); Raise(nameof(IsPropertiesNavigationActive)); } } }
-    public bool IsOutputPaneVisible { get => _isOutputPaneVisible; private set { if (Set(ref _isOutputPaneVisible, value)) { Raise(nameof(OutputPaneMinHeight)); Raise(nameof(IsOutputNavigationActive)); } } }
+    public bool IsPropertiesPaneVisible
+    {
+        get => _isPropertiesPaneVisible;
+        private set
+        {
+            if (!Set(ref _isPropertiesPaneVisible, value)) return;
+            Raise(nameof(PropertiesPaneMinWidth));
+            Raise(nameof(IsPropertiesNavigationActive));
+            Raise(nameof(IsAnyTopPanelOpen));
+        }
+    }
+    public bool IsOutputPaneVisible
+    {
+        get => _isOutputPaneVisible;
+        private set
+        {
+            if (!Set(ref _isOutputPaneVisible, value)) return;
+            Raise(nameof(OutputPaneMinHeight));
+            Raise(nameof(IsOutputNavigationActive));
+            Raise(nameof(IsAnyTopPanelOpen));
+        }
+    }
     public string ActiveNavigationItem
     {
         get => _activeNavigationItem;
@@ -347,6 +367,7 @@ public sealed class MainViewModel : ObservableObject
     public double OutputPaneMinHeight => IsOutputPaneVisible ? 120 : 0;
     public double LeftSidebarMinWidth => IsLeftSidebarVisible ? 190 : 0;
     public bool IsLeftSidebarVisible => IsProjectFilesPaneVisible || IsScriptListPaneVisible || IsToolboxPaneVisible;
+    public bool IsAnyTopPanelOpen => IsLeftSidebarVisible || IsPropertiesPaneVisible || IsOutputPaneVisible;
     public ICommand NewCommand { get; private set; } = null!; public ICommand OpenCommand { get; private set; } = null!; public ICommand SaveCommand { get; private set; } = null!;
     public ICommand SaveAsCommand { get; private set; } = null!; public ICommand OpenSampleCommand { get; private set; } = null!; public ICommand RunCommand { get; private set; } = null!;
     public ICommand RuntimeLaunchCommand { get; private set; } = null!;
@@ -370,6 +391,7 @@ public sealed class MainViewModel : ObservableObject
     public ICommand TogglePropertiesPaneCommand { get; private set; } = null!;
     public ICommand ToggleOutputPaneCommand { get; private set; } = null!;
     public ICommand NavigatePaneCommand { get; private set; } = null!;
+    public ICommand CloseTopPanelsCommand { get; private set; } = null!;
 
     public async Task InitializeAsync()
     {
@@ -662,6 +684,7 @@ public sealed class MainViewModel : ObservableObject
         _project = ProjectFactory.CreateNew(); EnsureScriptModel(_project);
         _currentPath = null; _dirty = false; ProjectName = _project.Project.Name; Raise(nameof(CurrentFileName)); Raise(nameof(CurrentPathText)); SelectedNode = null; IsScriptPropertiesVisible = false;
         await _editor.SendAsync("import_workflow", CreateEditorSnapshot(ActiveScript));
+        if (IsProjectFilesPaneVisible) ToggleProjectFilesPane();
     }
 
     private async Task CopyProjectAsync()
@@ -712,6 +735,7 @@ public sealed class MainViewModel : ObservableObject
         SelectedNode = null;
         IsScriptPropertiesVisible = false;
         _logger.LogInformation("已粘贴项目副本 {ProjectName}", _project.Project.Name);
+        if (IsProjectFilesPaneVisible) ToggleProjectFilesPane();
     }
 
     private async Task OpenAsync()
@@ -740,6 +764,7 @@ public sealed class MainViewModel : ObservableObject
             ApplyLoadedProject(project, path, rememberPath, markDirty);
             await _editor.SendAsync("import_workflow", CreateEditorSnapshot(ActiveScript));
             _logger.LogInformation("已打开项目 {Path}", path);
+            if (IsProjectFilesPaneVisible) ToggleProjectFilesPane();
         }
         catch (Exception ex) { ReportOperationError(ex, "打开项目失败"); }
     }
@@ -807,8 +832,9 @@ public sealed class MainViewModel : ObservableObject
 
     private async Task AddNodeAsync(ToolboxItem? item)
     {
-        if (item is not null)
-            await _editor.SendAsync("add_node", new { nodeType = item.Type });
+        if (item is null) return;
+        await _editor.SendAsync("add_node", new { nodeType = item.Type });
+        if (IsToolboxPaneVisible) CloseTopPanels();
     }
 
     private async Task StartRecordingAsync()
@@ -995,6 +1021,7 @@ public sealed class MainViewModel : ObservableObject
         IsScriptPropertiesVisible = true;
         _dirty = true;
         await _editor.SendAsync("import_workflow", CreateEditorSnapshot(script));
+        if (IsScriptListPaneVisible) ToggleScriptListPane();
     }
 
     private async Task CopyScriptAsync(ScriptListItem? item)
@@ -1047,6 +1074,7 @@ public sealed class MainViewModel : ObservableObject
         {
             SelectedNode = null;
             IsScriptPropertiesVisible = true;
+            if (IsScriptListPaneVisible) ToggleScriptListPane();
             return;
         }
         await ExportAsync();
@@ -1061,6 +1089,7 @@ public sealed class MainViewModel : ObservableObject
         RefreshScriptSettings();
         SelectedNode = null;
         IsScriptPropertiesVisible = true;
+        if (IsScriptListPaneVisible) ToggleScriptListPane();
     }
 
     private async Task OpenScriptPropertiesAsync(ScriptListItem? item)
@@ -1395,6 +1424,7 @@ public sealed class MainViewModel : ObservableObject
         TogglePropertiesPaneCommand = new RelayCommand(_ => TogglePropertiesPane());
         ToggleOutputPaneCommand = new RelayCommand(_ => ToggleOutputPane());
         NavigatePaneCommand = new RelayCommand(NavigatePane);
+        CloseTopPanelsCommand = new RelayCommand(_ => CloseTopPanels());
     }
 
     private AsyncRelayCommand CreateAsyncCommand(
@@ -1725,23 +1755,22 @@ public sealed class MainViewModel : ObservableObject
         Raise(nameof(LeftSidebarWidth));
         Raise(nameof(LeftSidebarMinWidth));
         Raise(nameof(IsLeftSidebarVisible));
+        Raise(nameof(IsAnyTopPanelOpen));
     }
 
     private void ApplyPaneVisibility()
     {
-        var startupSidebarPanel = Settings.IsProjectFilesPaneVisible
-            ? "project"
-            : Settings.IsScriptListPaneVisible
-                ? "scripts"
-                : Settings.IsToolboxPaneVisible ? "toolbox" : string.Empty;
-        SetSidebarPanel(startupSidebarPanel);
-        IsPropertiesPaneVisible = Settings.IsPropertiesPaneVisible;
-        IsOutputPaneVisible = Settings.IsOutputPaneVisible;
-        PropertiesPaneWidth = IsPropertiesPaneVisible ? _lastPropertiesPaneWidth : new GridLength(0);
-        OutputPaneHeight = IsOutputPaneVisible ? _lastOutputPaneHeight : new GridLength(0);
+        // 顶部弹出面板按需展开，启动时让流程画布占满工作区。
+        SetSidebarPanel(string.Empty);
+        PropertiesPaneWidth = new GridLength(0);
+        OutputPaneHeight = new GridLength(0);
+        IsPropertiesPaneVisible = false;
+        IsOutputPaneVisible = false;
         Settings.IsProjectFilesPaneVisible = IsProjectFilesPaneVisible;
         Settings.IsScriptListPaneVisible = IsScriptListPaneVisible;
         Settings.IsToolboxPaneVisible = IsToolboxPaneVisible;
+        Settings.IsPropertiesPaneVisible = IsPropertiesPaneVisible;
+        Settings.IsOutputPaneVisible = IsOutputPaneVisible;
     }
 
     private void ApplyStepLayout() =>
@@ -1768,23 +1797,37 @@ public sealed class MainViewModel : ObservableObject
     {
         if (parameter is not string pane) return;
 
-        if (pane is "project" or "scripts" or "toolbox")
+        switch (pane)
         {
-            SetSidebarPanel(pane);
-            CapturePaneLayout();
-            PersistSettings();
-            return;
+            case "project": ToggleProjectFilesPane(); break;
+            case "scripts": ToggleScriptListPane(); break;
+            case "toolbox": ToggleToolboxPane(); break;
+            case "properties": TogglePropertiesPane(); break;
+            case "output": ToggleOutputPane(); break;
         }
-
-        if (pane == "properties") TogglePropertiesPane();
-        else if (pane == "output") ToggleOutputPane();
     }
 
     private void SetSidebarPanel(string pane)
     {
         if (pane is not ("" or "project" or "scripts" or "toolbox")) return;
 
-        // 左侧活动栏一次只显示一个内容面板。
+        // 顶部下拉面板互斥，保证画布上方一次只展开一个操作区。
+        if (!string.IsNullOrEmpty(pane))
+        {
+            if (IsPropertiesPaneVisible)
+            {
+                if (PropertiesPaneWidth.Value > 0) _lastPropertiesPaneWidth = PropertiesPaneWidth;
+                PropertiesPaneWidth = new GridLength(0);
+                IsPropertiesPaneVisible = false;
+            }
+            if (IsOutputPaneVisible)
+            {
+                if (OutputPaneHeight.Value > 0) _lastOutputPaneHeight = OutputPaneHeight;
+                OutputPaneHeight = new GridLength(0);
+                IsOutputPaneVisible = false;
+            }
+        }
+
         IsProjectFilesPaneVisible = pane == "project";
         IsScriptListPaneVisible = pane == "scripts";
         IsToolboxPaneVisible = pane == "toolbox";
@@ -1837,6 +1880,13 @@ public sealed class MainViewModel : ObservableObject
         }
         else
         {
+            SetSidebarPanel(string.Empty);
+            if (IsOutputPaneVisible)
+            {
+                if (OutputPaneHeight.Value > 0) _lastOutputPaneHeight = OutputPaneHeight;
+                OutputPaneHeight = new GridLength(0);
+                IsOutputPaneVisible = false;
+            }
             PropertiesPaneWidth = _lastPropertiesPaneWidth;
             IsPropertiesPaneVisible = true;
         }
@@ -1853,10 +1903,38 @@ public sealed class MainViewModel : ObservableObject
         }
         else
         {
+            SetSidebarPanel(string.Empty);
+            if (IsPropertiesPaneVisible)
+            {
+                if (PropertiesPaneWidth.Value > 0) _lastPropertiesPaneWidth = PropertiesPaneWidth;
+                PropertiesPaneWidth = new GridLength(0);
+                IsPropertiesPaneVisible = false;
+            }
             OutputPaneHeight = _lastOutputPaneHeight;
             IsOutputPaneVisible = true;
         }
         CapturePaneLayout(); PersistSettings();
+    }
+
+    private void CloseTopPanels()
+    {
+        if (!IsAnyTopPanelOpen) return;
+
+        SetSidebarPanel(string.Empty);
+        if (IsPropertiesPaneVisible)
+        {
+            if (PropertiesPaneWidth.Value > 0) _lastPropertiesPaneWidth = PropertiesPaneWidth;
+            PropertiesPaneWidth = new GridLength(0);
+            IsPropertiesPaneVisible = false;
+        }
+        if (IsOutputPaneVisible)
+        {
+            if (OutputPaneHeight.Value > 0) _lastOutputPaneHeight = OutputPaneHeight;
+            OutputPaneHeight = new GridLength(0);
+            IsOutputPaneVisible = false;
+        }
+        CapturePaneLayout();
+        PersistSettings();
     }
 
     private static double ClampPaneSize(double value, double fallback, double minimum, double maximum) =>
