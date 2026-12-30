@@ -36,6 +36,7 @@ public partial class MainWindow : Window
         try
         {
             await _viewModel.InitializeAsync();
+            RebuildScriptMenu();
             SyncTopPopups();
             Width = Math.Max(MinWidth, _viewModel.Settings.WindowWidth); Height = Math.Max(MinHeight, _viewModel.Settings.WindowHeight);
             if (_viewModel.Settings.WindowLeft.HasValue && _viewModel.Settings.WindowTop.HasValue) { Left = _viewModel.Settings.WindowLeft.Value; Top = _viewModel.Settings.WindowTop.Value; }
@@ -50,7 +51,6 @@ public partial class MainWindow : Window
     {
         if (e.PropertyName is nameof(MainViewModel.IsProjectFilesPaneVisible)
             or nameof(MainViewModel.IsScriptListPaneVisible)
-            or nameof(MainViewModel.IsToolboxPaneVisible)
             or nameof(MainViewModel.IsPropertiesPaneVisible)
             or nameof(MainViewModel.PropertiesPanelAnchor)
             or nameof(MainViewModel.IsOutputPaneVisible)
@@ -63,14 +63,43 @@ public partial class MainWindow : Window
         _syncingTopPopups = true;
         try
         {
-            ToolboxPopup.IsOpen = _viewModel.IsToolboxPaneVisible;
-            ProjectPopup.IsOpen = _viewModel.IsProjectFilesPaneVisible;
-            ScriptPopup.IsOpen = _viewModel.IsScriptListPaneVisible;
             if (_viewModel.IsPropertiesPaneVisible) PositionPropertiesPopup();
             PropertiesPopup.IsOpen = _viewModel.IsPropertiesPaneVisible;
             LogsPopup.IsOpen = _viewModel.IsOutputPaneVisible;
         }
         finally { _syncingTopPopups = false; }
+    }
+
+    private void ScriptMenuSubmenuOpened(object sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        RebuildScriptMenu();
+    }
+
+    private void RebuildScriptMenu()
+    {
+        ScriptMenu.Items.Clear();
+        ScriptMenu.Items.Add(new MenuItem { Header = "新建脚本", Command = _viewModel.NewScriptCommand });
+        ScriptMenu.Items.Add(new Separator());
+        foreach (var script in _viewModel.Scripts)
+        {
+            ScriptMenu.Items.Add(new MenuItem
+            {
+                Header = script.Name,
+                Command = _viewModel.SelectScriptCommand,
+                CommandParameter = script,
+                IsChecked = script.IsActive,
+                IsCheckable = true,
+            });
+        }
+        ScriptMenu.Items.Add(new Separator());
+        var activeScript = _viewModel.Scripts.FirstOrDefault(script => script.IsActive);
+        ScriptMenu.Items.Add(new MenuItem { Header = "复制当前脚本", Command = _viewModel.CopyScriptCommand, CommandParameter = activeScript });
+        ScriptMenu.Items.Add(new MenuItem { Header = "当前脚本属性", Command = _viewModel.OpenScriptPropertiesCommand, CommandParameter = activeScript });
+        ScriptMenu.Items.Add(new MenuItem { Header = "删除当前脚本", Command = _viewModel.DeleteScriptCommand, CommandParameter = activeScript });
+        ScriptMenu.Items.Add(new Separator());
+        ScriptMenu.Items.Add(new MenuItem { Header = "粘贴脚本", Command = _viewModel.PasteScriptCommand });
     }
 
     private void PositionPropertiesPopup()
@@ -161,58 +190,9 @@ public partial class MainWindow : Window
     {
         if (_syncingTopPopups) return;
         if (ReferenceEquals(sender, PropertiesPopup)) _isDraggingPropertiesPopup = false;
-        var closedOpenPane = (ReferenceEquals(sender, ToolboxPopup) && _viewModel.IsToolboxPaneVisible)
-            || (ReferenceEquals(sender, ProjectPopup) && _viewModel.IsProjectFilesPaneVisible)
-            || (ReferenceEquals(sender, ScriptPopup) && _viewModel.IsScriptListPaneVisible)
-            || (ReferenceEquals(sender, PropertiesPopup) && _viewModel.IsPropertiesPaneVisible)
+        var closedOpenPane = (ReferenceEquals(sender, PropertiesPopup) && _viewModel.IsPropertiesPaneVisible)
             || (ReferenceEquals(sender, LogsPopup) && _viewModel.IsOutputPaneVisible);
         if (closedOpenPane) _viewModel.CloseTopPanelsCommand.Execute(null);
-    }
-
-    private void ScriptRightClick(object sender, MouseButtonEventArgs e)
-    {
-        if (sender is not FrameworkElement { DataContext: ScriptListItem item } element) return;
-        e.Handled = true;
-        ShowContextMenu(
-            element,
-            new MenuItem { Header = "复制", Command = _viewModel.CopyScriptCommand, CommandParameter = item },
-            new Separator(),
-            new MenuItem { Header = "属性", Command = _viewModel.OpenScriptPropertiesCommand, CommandParameter = item },
-            new MenuItem { Header = "删除", Command = _viewModel.DeleteScriptCommand, CommandParameter = item });
-    }
-
-    private void ProjectCardRightClick(object sender, MouseButtonEventArgs e)
-    {
-        if (sender is not FrameworkElement element) return;
-        e.Handled = true;
-        ShowContextMenu(
-            element,
-            new MenuItem { Header = "复制", Command = _viewModel.CopyProjectCommand });
-    }
-
-    private void ProjectPaneRightClick(object sender, MouseButtonEventArgs e)
-    {
-        if (sender is not FrameworkElement element) return;
-        e.Handled = true;
-        ShowContextMenu(
-            element,
-            new MenuItem { Header = "粘贴", Command = _viewModel.PasteProjectCommand });
-    }
-
-    private void ScriptPaneRightClick(object sender, MouseButtonEventArgs e)
-    {
-        if (sender is not FrameworkElement element) return;
-        e.Handled = true;
-        ShowContextMenu(
-            element,
-            new MenuItem { Header = "粘贴", Command = _viewModel.PasteScriptCommand });
-    }
-
-    private static void ShowContextMenu(FrameworkElement placementTarget, params object[] items)
-    {
-        var menu = new ContextMenu { PlacementTarget = placementTarget };
-        foreach (var item in items) menu.Items.Add(item);
-        menu.IsOpen = true;
     }
 
     private async void OnClosing(object? sender, CancelEventArgs e)

@@ -2,7 +2,7 @@ using GameFlowStudio.Contracts.Enums;
 
 namespace GameFlowStudio.Desktop.ViewModels;
 
-public sealed record ToolboxItem(string Type, string Label, string Category, bool IsEnabled = true)
+public sealed record ToolboxItem(string Type, string Label, string Category, string Icon, bool IsEnabled = true)
 {
     public string? ToolTip => IsEnabled ? null : "识图点击暂未实现";
 }
