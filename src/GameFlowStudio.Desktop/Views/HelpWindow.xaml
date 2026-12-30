@@ -61,7 +61,7 @@
 
                         <GroupBox Header="2. 添加并连接步骤" Margin="0,0,0,12">
                             <StackPanel Margin="8,4,8,6">
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击顶部的操作类别，在展开的列表中选择节点并添加到画布。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击顶部“添加操作”，在对应类别菜单中选择节点并添加到画布。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 将节点按“开始 → 操作或判断 → 结束”的顺序连接。判断节点需要分别连接“是”和“否”分支。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 右键节点并选择“属性”，在节点旁的面板填写按键、坐标、窗口标题、等待时间等参数。"/>
                             </StackPanel>
@@ -143,7 +143,7 @@
 
                         <GroupBox Header="编辑流程" Margin="0,0,0,12">
                             <StackPanel Margin="8,4,8,6">
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 在顶部操作类别列表中选择节点即可添加到画布；右键节点并选择“属性”，在节点旁的面板修改显示名称和操作参数。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 通过顶部“添加操作”菜单选择对应类别中的节点即可添加到画布；右键节点并选择“属性”，在节点旁的面板修改显示名称和操作参数。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 节点右键菜单提供复制、删除和属性；画布空白处右键可粘贴节点。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 判断节点输出“是 / 否”两条分支。流程不允许形成循环，跳转节点用于跳到指定脚本或指定节点。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 画布左上角“整理”会紧凑排列节点并聚焦完整流程，适合在节点较多或画布散乱时使用。"/>
@@ -352,7 +352,7 @@
 
                         <GroupBox Header="顶部工具栏与面板" Margin="0,0,0,12">
                             <StackPanel Margin="8,4,8,6">
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 操作类别、项目、脚本、运行控制和日志集中在窗口顶部；展开项使用原生菜单显示。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 项目、脚本、添加操作、运行控制、状态和日志集中在窗口顶部；展开项使用原生菜单显示。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 属性以可拖动浮层显示；日志在独立的原生窗口中显示，可从顶部“日志”打开或关闭。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 录制或运行期间，与项目和脚本有关的编辑操作会暂时禁用，结束后自动恢复。"/>
                             </StackPanel>

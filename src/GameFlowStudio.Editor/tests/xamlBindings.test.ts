@@ -153,3 +153,36 @@ test('日志与帮助使用原生 WPF 窗口控件', () => {
   assert.match(helpWindow, /<GroupBox Header="/)
   assert.doesNotMatch(helpWindow, /HelpTabControlStyle|HelpCardStyle|ControlTemplate|CornerRadius/)
 })
+
+test('顶部工具栏保持单行并保持编辑、运行、系统入口的顺序', () => {
+  const mainWindow = readFileSync(
+    resolve('..', 'GameFlowStudio.Desktop', 'Views', 'MainWindow.xaml'),
+    'utf8',
+  )
+  const toolbarStart = mainWindow.indexOf('<Border DockPanel.Dock="Top"')
+  const canvasStart = mainWindow.indexOf(
+    '<Border Background="{DynamicResource EditorCanvasBackgroundBrush}"',
+  )
+  assert.ok(toolbarStart >= 0 && canvasStart > toolbarStart)
+  const toolbar = mainWindow.slice(toolbarStart, canvasStart)
+
+  assert.match(toolbar, /Height="46"/)
+  assert.doesNotMatch(toolbar, /Grid\.RowDefinitions/)
+  assert.equal([...toolbar.matchAll(/MinWidth="76"/g)].length, 2)
+
+  const order = [
+    'Header="项目"',
+    'Header="脚本"',
+    'Header="添加操作"',
+    'Header="逻辑类"',
+    'AutomationProperties.Name="运行操作"',
+    'Width="74"',
+    'AutomationProperties.Name="应用操作"',
+  ].map((marker) => toolbar.indexOf(marker))
+  assert.ok(order.every((position) => position >= 0))
+  assert.deepEqual(order, [...order].sort((left, right) => left - right))
+  assert.match(
+    toolbar,
+    /Header="添加操作"[\s\S]*?Header="逻辑类"[\s\S]*?Header="基础类"[\s\S]*?Header="键盘"[\s\S]*?Header="鼠标操作"[\s\S]*?Header="窗口与程序"/,
+  )
+})

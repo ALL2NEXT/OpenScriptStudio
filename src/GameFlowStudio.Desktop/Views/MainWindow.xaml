@@ -182,7 +182,7 @@
         <Style x:Key="TopToolbarSeparatorStyle" TargetType="Border">
             <Setter Property="Width" Value="1"/>
             <Setter Property="Height" Value="20"/>
-            <Setter Property="Margin" Value="2,0,6,0"/>
+            <Setter Property="Margin" Value="5,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Background" Value="{DynamicResource WorkspaceBorderBrush}"/>
         </Style>
@@ -257,53 +257,23 @@
     <Grid>
         <DockPanel>
             <Border DockPanel.Dock="Top"
-                    Height="84"
+                    Height="46"
                     Background="{DynamicResource PanelBackground}"
                     BorderBrush="{DynamicResource WorkspaceBorderBrush}"
                     BorderThickness="0,0,0,1">
-                <Grid Margin="12,5,8,5">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
+                <Grid Margin="12,4,8,4">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <Menu Background="Transparent"
                               BorderThickness="0"
                               Padding="0"
                               VerticalAlignment="Center"
-                              AutomationProperties.Name="操作类别">
-                            <MenuItem Header="逻辑类"
-                                      Tag="&#xE8AB;"
-                                      Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      ItemsSource="{Binding ToolboxGroups[0].Items}"
-                                      ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
-                            <MenuItem Header="基础类"
-                                      Tag="&#xE768;"
-                                      Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      ItemsSource="{Binding ToolboxGroups[1].Items}"
-                                      ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
-                            <MenuItem Header="键盘"
-                                      Tag="&#xE765;"
-                                      Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      ItemsSource="{Binding ToolboxGroups[2].Items}"
-                                      ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
-                            <MenuItem Header="鼠标操作"
-                                      Tag="&#xE962;"
-                                      Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      ItemsSource="{Binding ToolboxGroups[3].Items}"
-                                      ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
-                            <MenuItem Header="窗口与程序"
-                                      Tag="&#xE8A9;"
-                                      Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      ItemsSource="{Binding ToolboxGroups[4].Items}"
-                                      ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
-                            <Separator/>
+                              AutomationProperties.Name="项目、脚本与添加操作">
                             <MenuItem Header="项目"
                                       Tag="&#xE8B7;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}">
@@ -320,10 +290,41 @@
                                       Tag="&#xE8FD;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       SubmenuOpened="ScriptMenuSubmenuOpened"/>
+                            <Separator/>
+                            <MenuItem Header="添加操作"
+                                      Tag="&#xE710;"
+                                      Style="{StaticResource TopCategoryMenuItemStyle}"
+                                      AutomationProperties.Name="添加操作">
+                                <MenuItem Header="逻辑类"
+                                          Tag="&#xE8AB;"
+                                          Style="{StaticResource SubmenuActionMenuItemStyle}"
+                                          ItemsSource="{Binding ToolboxGroups[0].Items}"
+                                          ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
+                                <MenuItem Header="基础类"
+                                          Tag="&#xE768;"
+                                          Style="{StaticResource SubmenuActionMenuItemStyle}"
+                                          ItemsSource="{Binding ToolboxGroups[1].Items}"
+                                          ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
+                                <MenuItem Header="键盘"
+                                          Tag="&#xE765;"
+                                          Style="{StaticResource SubmenuActionMenuItemStyle}"
+                                          ItemsSource="{Binding ToolboxGroups[2].Items}"
+                                          ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
+                                <MenuItem Header="鼠标操作"
+                                          Tag="&#xE962;"
+                                          Style="{StaticResource SubmenuActionMenuItemStyle}"
+                                          ItemsSource="{Binding ToolboxGroups[3].Items}"
+                                          ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
+                                <MenuItem Header="窗口与程序"
+                                          Tag="&#xE8A9;"
+                                          Style="{StaticResource SubmenuActionMenuItemStyle}"
+                                          ItemsSource="{Binding ToolboxGroups[4].Items}"
+                                          ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
+                            </MenuItem>
                         </Menu>
                     </StackPanel>
 
-                    <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,4,0,0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <Menu Background="Transparent"
                               BorderThickness="0"
                               Padding="0"
@@ -353,17 +354,19 @@
                             <MenuItem Header="录制"
                                       Tag="&#xE7C8;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
+                                      MinWidth="76"
                                       Command="{Binding StartRecordingCommand}"
                                       Visibility="{Binding IsRecording, Converter={StaticResource InverseBoolVisibility}}"/>
                             <MenuItem Header="停止录制"
                                       Tag="&#xE71A;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
+                                      MinWidth="76"
                                       Command="{Binding StopRecordingCommand}"
                                       Visibility="{Binding IsRecording, Converter={StaticResource BoolVisibility}}"/>
                         </Menu>
-                    </StackPanel>
 
-                    <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Style="{StaticResource TopToolbarSeparatorStyle}"/>
+
                         <Grid Width="74" Height="28" Margin="0,0,3,0">
                             <StackPanel Orientation="Horizontal"
                                         VerticalAlignment="Center"
@@ -395,9 +398,9 @@
                                                               VerticalAlignment="Center"/>
                             </StackPanel>
                         </Grid>
-                    </StackPanel>
 
-                    <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,4,0,0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Style="{StaticResource TopToolbarSeparatorStyle}"/>
+
                         <Menu Background="Transparent"
                               BorderThickness="0"
                               Padding="0"
