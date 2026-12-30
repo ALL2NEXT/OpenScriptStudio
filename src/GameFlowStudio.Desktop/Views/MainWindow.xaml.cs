@@ -80,26 +80,35 @@ public partial class MainWindow : Window
     private void RebuildScriptMenu()
     {
         ScriptMenu.Items.Clear();
-        ScriptMenu.Items.Add(new MenuItem { Header = "新建脚本", Command = _viewModel.NewScriptCommand });
+        ScriptMenu.Items.Add(CreateScriptMenuItem("\uE710", "新建脚本", _viewModel.NewScriptCommand));
         ScriptMenu.Items.Add(new Separator());
         foreach (var script in _viewModel.Scripts)
         {
-            ScriptMenu.Items.Add(new MenuItem
-            {
-                Header = script.Name,
-                Command = _viewModel.SelectScriptCommand,
-                CommandParameter = script,
-                IsChecked = script.IsActive,
-                IsCheckable = true,
-            });
+            var item = CreateScriptMenuItem("\uE8FD", script.Name, _viewModel.SelectScriptCommand, script);
+            item.IsChecked = script.IsActive;
+            item.IsCheckable = true;
+            ScriptMenu.Items.Add(item);
         }
         ScriptMenu.Items.Add(new Separator());
         var activeScript = _viewModel.Scripts.FirstOrDefault(script => script.IsActive);
-        ScriptMenu.Items.Add(new MenuItem { Header = "复制当前脚本", Command = _viewModel.CopyScriptCommand, CommandParameter = activeScript });
-        ScriptMenu.Items.Add(new MenuItem { Header = "当前脚本属性", Command = _viewModel.OpenScriptPropertiesCommand, CommandParameter = activeScript });
-        ScriptMenu.Items.Add(new MenuItem { Header = "删除当前脚本", Command = _viewModel.DeleteScriptCommand, CommandParameter = activeScript });
+        ScriptMenu.Items.Add(CreateScriptMenuItem("\uE8C8", "复制当前脚本", _viewModel.CopyScriptCommand, activeScript));
+        ScriptMenu.Items.Add(CreateScriptMenuItem("\uE9E9", "当前脚本属性", _viewModel.OpenScriptPropertiesCommand, activeScript));
+        ScriptMenu.Items.Add(CreateScriptMenuItem("\uE74D", "删除当前脚本", _viewModel.DeleteScriptCommand, activeScript));
         ScriptMenu.Items.Add(new Separator());
-        ScriptMenu.Items.Add(new MenuItem { Header = "粘贴脚本", Command = _viewModel.PasteScriptCommand });
+        ScriptMenu.Items.Add(CreateScriptMenuItem("\uE77F", "粘贴脚本", _viewModel.PasteScriptCommand));
+    }
+
+    private static MenuItem CreateScriptMenuItem(string icon, string header, System.Windows.Input.ICommand command, object? parameter = null)
+    {
+        var item = new MenuItem
+        {
+            Header = header,
+            Tag = icon,
+            Command = command,
+            CommandParameter = parameter,
+        };
+        item.SetResourceReference(FrameworkElement.StyleProperty, "SubmenuActionMenuItemStyle");
+        return item;
     }
 
     private void PositionPropertiesPopup()

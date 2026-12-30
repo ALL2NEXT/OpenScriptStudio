@@ -187,12 +187,35 @@
             <Setter Property="Background" Value="{DynamicResource WorkspaceBorderBrush}"/>
         </Style>
 
+        <DataTemplate x:Key="MenuIconHeaderTemplate">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}"
+                           FontFamily="Segoe MDL2 Assets"
+                           FontSize="13"
+                           Width="14"
+                           VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding}"
+                           Margin="5,0,0,0"
+                           VerticalAlignment="Center"/>
+            </StackPanel>
+        </DataTemplate>
+
         <Style x:Key="TopCategoryMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
             <Setter Property="Height" Value="34"/>
             <Setter Property="Padding" Value="4,0"/>
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="HeaderTemplate" Value="{StaticResource MenuIconHeaderTemplate}"/>
+        </Style>
+
+        <Style x:Key="SubmenuActionMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="HeaderTemplate" Value="{StaticResource MenuIconHeaderTemplate}"/>
         </Style>
 
         <Style x:Key="ToolboxMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
@@ -234,86 +257,113 @@
     <Grid>
         <DockPanel>
             <Border DockPanel.Dock="Top"
-                    Height="56"
+                    Height="84"
                     Background="{DynamicResource PanelBackground}"
                     BorderBrush="{DynamicResource WorkspaceBorderBrush}"
                     BorderThickness="0,0,0,1">
-                <Grid Margin="12,0,8,0">
+                <Grid Margin="12,5,8,5">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <Menu Background="Transparent"
                               BorderThickness="0"
                               Padding="0"
                               VerticalAlignment="Center"
                               AutomationProperties.Name="操作类别">
                             <MenuItem Header="逻辑类"
+                                      Tag="&#xE8AB;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       ItemsSource="{Binding ToolboxGroups[0].Items}"
                                       ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
                             <MenuItem Header="基础类"
+                                      Tag="&#xE768;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       ItemsSource="{Binding ToolboxGroups[1].Items}"
                                       ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
                             <MenuItem Header="键盘"
+                                      Tag="&#xE765;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       ItemsSource="{Binding ToolboxGroups[2].Items}"
                                       ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
                             <MenuItem Header="鼠标操作"
+                                      Tag="&#xE962;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       ItemsSource="{Binding ToolboxGroups[3].Items}"
                                       ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
                             <MenuItem Header="窗口与程序"
+                                      Tag="&#xE8A9;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       ItemsSource="{Binding ToolboxGroups[4].Items}"
                                       ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
                             <Separator/>
-                            <MenuItem Header="项目" Style="{StaticResource TopCategoryMenuItemStyle}">
-                                <MenuItem Header="新建项目" Command="{Binding NewCommand}"/>
-                                <MenuItem Header="打开项目" Command="{Binding OpenCommand}"/>
-                                <MenuItem Header="保存项目" Command="{Binding SaveCommand}"/>
-                                <MenuItem Header="另存为" Command="{Binding SaveAsCommand}"/>
+                            <MenuItem Header="项目"
+                                      Tag="&#xE8B7;"
+                                      Style="{StaticResource TopCategoryMenuItemStyle}">
+                                <MenuItem Header="新建项目" Tag="&#xE710;" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding NewCommand}"/>
+                                <MenuItem Header="打开项目" Tag="&#xE8E5;" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding OpenCommand}"/>
+                                <MenuItem Header="保存项目" Tag="&#xE74E;" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding SaveCommand}"/>
+                                <MenuItem Header="另存为" Tag="&#xE792;" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding SaveAsCommand}"/>
                                 <Separator/>
-                                <MenuItem Header="复制项目" Command="{Binding CopyProjectCommand}"/>
-                                <MenuItem Header="粘贴项目" Command="{Binding PasteProjectCommand}"/>
+                                <MenuItem Header="复制项目" Tag="&#xE8C8;" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding CopyProjectCommand}"/>
+                                <MenuItem Header="粘贴项目" Tag="&#xE77F;" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding PasteProjectCommand}"/>
                             </MenuItem>
                             <MenuItem x:Name="ScriptMenu"
                                       Header="脚本"
+                                      Tag="&#xE8FD;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       SubmenuOpened="ScriptMenuSubmenuOpened"/>
-                            <Separator/>
+                        </Menu>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,4,0,0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Menu Background="Transparent"
+                              BorderThickness="0"
+                              Padding="0"
+                              VerticalAlignment="Center"
+                              AutomationProperties.Name="运行操作">
                             <MenuItem Header="编辑器运行"
+                                      Tag="&#xE768;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       Command="{Binding RunCommand}"/>
                             <MenuItem Header="独立运行"
+                                      Tag="&#xE768;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       Command="{Binding RuntimeLaunchCommand}"/>
                             <MenuItem Header="暂停"
+                                      Tag="&#xE769;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       Command="{Binding PauseCommand}"/>
                             <MenuItem Header="继续"
+                                      Tag="&#xE768;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       Command="{Binding ResumeCommand}"/>
                             <MenuItem Header="停止"
+                                      Tag="&#xE71A;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       Command="{Binding StopCommand}"/>
                             <Separator/>
                             <MenuItem Header="录制"
+                                      Tag="&#xE7C8;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       Command="{Binding StartRecordingCommand}"
                                       Visibility="{Binding IsRecording, Converter={StaticResource InverseBoolVisibility}}"/>
                             <MenuItem Header="停止录制"
+                                      Tag="&#xE71A;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       Command="{Binding StopRecordingCommand}"
                                       Visibility="{Binding IsRecording, Converter={StaticResource BoolVisibility}}"/>
                         </Menu>
                     </StackPanel>
 
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <Grid Width="74" Height="28" Margin="0,0,3,0">
                             <StackPanel Orientation="Horizontal"
                                         VerticalAlignment="Center"
@@ -345,20 +395,25 @@
                                                               VerticalAlignment="Center"/>
                             </StackPanel>
                         </Grid>
+                    </StackPanel>
 
+                    <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,4,0,0" Orientation="Horizontal" VerticalAlignment="Center">
                         <Menu Background="Transparent"
                               BorderThickness="0"
                               Padding="0"
                               VerticalAlignment="Center"
                               AutomationProperties.Name="应用操作">
                             <MenuItem Header="设置"
+                                      Tag="&#xE713;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       Command="{Binding SettingsCommand}"/>
                             <MenuItem x:Name="LogsButton"
                                       Header="日志"
+                                      Tag="&#xE756;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       Command="{Binding ToggleOutputPaneCommand}"/>
                             <MenuItem Header="帮助"
+                                      Tag="&#xE897;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       Command="{Binding HelpCommand}"/>
                         </Menu>
