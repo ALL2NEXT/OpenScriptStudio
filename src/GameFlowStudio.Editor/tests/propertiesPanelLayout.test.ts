@@ -3,23 +3,34 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
-test('node properties open beside the clicked node without a fixed toolbar button', () => {
+test('editor context menu is delegated to the native WPF ContextMenu', () => {
   const desktopDirectory = resolve('..', 'GameFlowStudio.Desktop')
   const mainWindow = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml'), 'utf8')
   const mainWindowCode = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml.cs'), 'utf8')
   const editor = readFileSync(resolve('src', 'App.tsx'), 'utf8')
+  const css = readFileSync(resolve('src', 'index.css'), 'utf8')
 
-  assert.doesNotMatch(mainWindow, /x:Name="PropertiesButton"/)
-  assert.match(
-    mainWindow,
-    /<Popup x:Name="PropertiesPopup"[\s\S]*?Placement="Relative"[\s\S]*?PlacementTarget="\{Binding ElementName=EditorWebView\}"/,
-  )
-  assert.match(editor, /getBoundingClientRect\(\)/)
-  assert.match(editor, /postBridgeMessage\('node_context_menu', \{[\s\S]*?anchor: contextMenu\.anchor/)
-  assert.match(mainWindowCode, /private void PositionPropertiesPopup\(\)/)
-  assert.match(mainWindowCode, /nameof\(MainViewModel\.PropertiesPanelAnchor\)/)
-  assert.match(mainWindow, /Cursor="SizeAll"[\s\S]*?PreviewMouseLeftButtonDown="PropertiesHeaderPreviewMouseLeftButtonDown"/)
-  assert.match(mainWindow, /LostMouseCapture="PropertiesHeaderLostMouseCapture"/)
-  assert.match(mainWindowCode, /private void PropertiesHeaderPreviewMouseMove\(/)
-  assert.match(mainWindowCode, /private void MovePropertiesPopup\(double left, double top\)/)
+  assert.doesNotMatch(mainWindow, /PropertiesPopup|node-context-menu/)
+  assert.doesNotMatch(editor, /className="node-context-menu"|setContextMenu\(/)
+  assert.doesNotMatch(css, /\.node-context-menu/)
+  assert.match(editor, /postBridgeMessage\('context_menu_request'/)
+  assert.match(editor, /executeContextMenuAction/)
+  assert.match(mainWindowCode, /new ContextMenu/)
+  assert.match(mainWindowCode, /Placement = PlacementMode\.MousePoint/)
+  assert.match(mainWindowCode, /private void AddEditorMenuItem\(/)
+  assert.match(mainWindowCode, /await _editor\.SendAsync\("context_menu_action"/)
+})
+
+test('node properties use a standard resizable WPF window', () => {
+  const desktopDirectory = resolve('..', 'GameFlowStudio.Desktop')
+  const mainWindowCode = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml.cs'), 'utf8')
+  const propertiesWindow = readFileSync(resolve(desktopDirectory, 'Views', 'PropertiesWindow.xaml'), 'utf8')
+
+  assert.match(propertiesWindow, /<Window\b[\s\S]*?Title="属性"/)
+  assert.match(propertiesWindow, /ResizeMode="CanResizeWithGrip"/)
+  assert.doesNotMatch(propertiesWindow, /AllowsTransparency|FloatingPanelStyle|DropShadowEffect|CornerRadius="8/)
+  assert.doesNotMatch(propertiesWindow, /PreviewMouseLeftButtonDown="PropertiesHeader/)
+  assert.match(mainWindowCode, /new PropertiesWindow/)
+  assert.match(mainWindowCode, /private void ShowPropertiesWindow\(\)/)
+  assert.match(mainWindowCode, /private void HidePropertiesWindow\(\)/)
 })

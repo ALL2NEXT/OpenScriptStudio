@@ -24,35 +24,40 @@ test('前后台模式只在脚本属性中提供且不显示提示', () => {
     resolve('..', 'GameFlowStudio.Desktop', 'Views', 'MainWindow.xaml'),
     'utf8',
   )
+  const propertiesUi = readFileSync(
+    resolve('..', 'GameFlowStudio.Desktop', 'Views', 'PropertiesWindow.xaml'),
+    'utf8',
+  )
 
   assert.equal(
-    [...mainWindow.matchAll(/SelectedValue="\{Binding InteractionModeParameter\.Value,/g)].length,
+    [...propertiesUi.matchAll(/SelectedValue="\{Binding InteractionModeParameter\.Value,/g)].length,
     0,
   )
   assert.equal(
-    [...mainWindow.matchAll(/ItemsSource="\{Binding InteractionModeOptions\}"/g)].length,
+    [...propertiesUi.matchAll(/ItemsSource="\{Binding InteractionModeOptions\}"/g)].length,
     0,
   )
   assert.equal(
-    [...mainWindow.matchAll(/ItemsSource="\{Binding ScriptInteractionModes\}"/g)].length,
+    [...propertiesUi.matchAll(/ItemsSource="\{Binding ScriptInteractionModes\}"/g)].length,
     1,
   )
   assert.equal(
-    [...mainWindow.matchAll(/SelectedValue="\{Binding ScriptInteractionMode, Mode=TwoWay\}"/g)].length,
+    [...propertiesUi.matchAll(/SelectedValue="\{Binding ScriptInteractionMode, Mode=TwoWay\}"/g)].length,
     1,
   )
-  assert.doesNotMatch(mainWindow, /InteractionModeHint/)
+  assert.doesNotMatch(propertiesUi, /InteractionModeHint/)
+  assert.doesNotMatch(mainWindow, /ScriptInteractionModes|ScriptOperationFlow/)
 })
 
 test('脚本属性按前后台模式提供对应的操作流程', () => {
   const desktopDirectory = resolve('..', 'GameFlowStudio.Desktop')
-  const mainWindow = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml'), 'utf8')
+  const propertiesWindow = readFileSync(resolve(desktopDirectory, 'Views', 'PropertiesWindow.xaml'), 'utf8')
   const helpWindow = readFileSync(resolve(desktopDirectory, 'Views', 'HelpWindow.xaml'), 'utf8')
   const mainViewModel = readFileSync(resolve(desktopDirectory, 'ViewModels', 'MainViewModel.cs'), 'utf8')
-  const operationFlowUi = `${mainWindow}\n${helpWindow}\n${mainViewModel}`
+  const operationFlowUi = `${propertiesWindow}\n${helpWindow}\n${mainViewModel}`
 
-  assert.match(mainWindow, /Text="操作流程"/)
-  const operationFlowPanel = mainWindow.match(
+  assert.match(propertiesWindow, /Text="操作流程"/)
+  const operationFlowPanel = propertiesWindow.match(
     /<StackPanel Visibility="\{Binding ScriptWindowScopeEnabled, Converter=\{StaticResource BoolVisibility\}\}" Margin="0,10,0,0">[\s\S]*?Text="操作流程"[\s\S]*?<\/StackPanel>/,
   )?.[0]
   assert.ok(operationFlowPanel, '选择整个屏幕时应隐藏操作流程设置')
@@ -74,11 +79,11 @@ test('脚本属性按前后台模式提供对应的操作流程', () => {
     /if \(interactionMode == ScriptInteractionModeValue\.Background\)\s*\r?\n\s*return WindowExecutionMode\.Parallel/,
   )
   assert.equal(
-    [...mainWindow.matchAll(/ItemsSource="\{Binding OperationFlowModes\}"/g)].length,
+    [...propertiesWindow.matchAll(/ItemsSource="\{Binding OperationFlowModes\}"/g)].length,
     1,
   )
   assert.equal(
-    [...mainWindow.matchAll(/SelectedValue="\{Binding ScriptOperationFlow, Mode=TwoWay\}"/g)].length,
+    [...propertiesWindow.matchAll(/SelectedValue="\{Binding ScriptOperationFlow, Mode=TwoWay\}"/g)].length,
     1,
   )
   assert.match(helpWindow, /串行（前台）/)
@@ -89,44 +94,45 @@ test('脚本属性按前后台模式提供对应的操作流程', () => {
 test('脚本选择作用域先包含窗口再排除不需要的目标', () => {
   const desktopDirectory = resolve('..', 'GameFlowStudio.Desktop')
   const mainWindow = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml'), 'utf8')
+  const propertiesWindow = readFileSync(resolve(desktopDirectory, 'Views', 'PropertiesWindow.xaml'), 'utf8')
   const helpWindow = readFileSync(resolve(desktopDirectory, 'Views', 'HelpWindow.xaml'), 'utf8')
   const mainViewModel = readFileSync(resolve(desktopDirectory, 'ViewModels', 'MainViewModel.cs'), 'utf8')
-  const scriptMatchingUi = `${mainWindow}\n${mainViewModel}`
+  const scriptMatchingUi = `${mainWindow}\n${propertiesWindow}\n${mainViewModel}`
 
-  assert.match(mainWindow, /Text="属性"/)
-  assert.match(mainWindow, /Text="脚本 ID："/)
-  assert.match(mainWindow, /Text="动作 ID："/)
-  assert.match(mainWindow, /Text="\{Binding ActiveScriptId, Mode=OneWay\}"/)
-  assert.match(mainWindow, /Text="\{Binding SelectedNode\.Id, Mode=OneWay\}"/)
+  assert.match(propertiesWindow, /Title="属性"/)
+  assert.match(propertiesWindow, /Text="脚本 ID："/)
+  assert.match(propertiesWindow, /Text="动作 ID："/)
+  assert.match(propertiesWindow, /Text="\{Binding ActiveScriptId, Mode=OneWay\}"/)
+  assert.match(propertiesWindow, /Text="\{Binding SelectedNode\.Id, Mode=OneWay\}"/)
   assert.equal(
-    [...mainWindow.matchAll(/Text="\{Binding ActiveScriptId, Mode=OneWay\}"/g)].length,
+    [...propertiesWindow.matchAll(/Text="\{Binding ActiveScriptId, Mode=OneWay\}"/g)].length,
     1,
   )
   assert.equal(
-    [...mainWindow.matchAll(/Text="\{Binding SelectedNode\.Id, Mode=OneWay\}"/g)].length,
+    [...propertiesWindow.matchAll(/Text="\{Binding SelectedNode\.Id, Mode=OneWay\}"/g)].length,
     1,
   )
   assert.equal(
-    [...mainWindow.matchAll(/Text="\{Binding (?:ActiveScriptName|DisplayName), UpdateSourceTrigger=PropertyChanged\}"/g)].length,
+    [...propertiesWindow.matchAll(/Text="\{Binding (?:ActiveScriptName|DisplayName), UpdateSourceTrigger=PropertyChanged\}"/g)].length,
     3,
   )
-  assert.match(mainWindow, /Text="选择作用域"/)
-  assert.match(mainWindow, /Content="整个屏幕"/)
-  assert.match(mainWindow, /Content="正则匹配窗口"/)
+  assert.match(propertiesWindow, /Text="选择作用域"/)
+  assert.match(propertiesWindow, /Content="整个屏幕"/)
+  assert.match(propertiesWindow, /Content="正则匹配窗口"/)
   assert.match(
-    mainWindow,
+    propertiesWindow,
     /Visibility="\{Binding ScriptWindowScopeEnabled, Converter=\{StaticResource BoolVisibility\}\}"/,
   )
   assert.equal(
-    [...mainWindow.matchAll(/Text="\{Binding ScriptWindowMatchPattern, UpdateSourceTrigger=PropertyChanged\}"/g)].length,
+    [...propertiesWindow.matchAll(/Text="\{Binding ScriptWindowMatchPattern, UpdateSourceTrigger=PropertyChanged\}"/g)].length,
     1,
   )
   assert.equal(
-    [...mainWindow.matchAll(/Text="\{Binding ScriptWindowExcludePattern, UpdateSourceTrigger=PropertyChanged\}"/g)].length,
+    [...propertiesWindow.matchAll(/Text="\{Binding ScriptWindowExcludePattern, UpdateSourceTrigger=PropertyChanged\}"/g)].length,
     1,
   )
-  assert.match(mainWindow, /Text="规定要操作哪些窗口"/)
-  assert.match(mainWindow, /Text="从正则匹配结果中排除不需要的匹配目标，留空表示不排除"/)
+  assert.match(propertiesWindow, /Text="规定要操作哪些窗口"/)
+  assert.match(propertiesWindow, /Text="从正则匹配结果中排除不需要的匹配目标，留空表示不排除"/)
   assert.match(mainViewModel, /ActiveScript\.WindowScope\.MatchPattern = value/)
   assert.match(mainViewModel, /ActiveScript\.WindowScope\.ExcludePattern = value/)
   assert.doesNotMatch(scriptMatchingUi, /ScriptWindowTitlePattern|Text="窗口范围"|Text="匹配模式"|Text="运行方式"|窗口标题正则（正则匹配窗口）/)
@@ -141,13 +147,17 @@ test('日志与帮助使用原生 WPF 窗口控件', () => {
   const desktopDirectory = resolve('..', 'GameFlowStudio.Desktop')
   const mainWindow = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml'), 'utf8')
   const mainWindowCode = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml.cs'), 'utf8')
+  const propertiesWindow = readFileSync(resolve(desktopDirectory, 'Views', 'PropertiesWindow.xaml'), 'utf8')
   const helpWindow = readFileSync(resolve(desktopDirectory, 'Views', 'HelpWindow.xaml'), 'utf8')
   const logWindow = readFileSync(resolve(desktopDirectory, 'Views', 'LogWindow.xaml'), 'utf8')
 
-  assert.doesNotMatch(mainWindow, /LogsPopup/)
+  assert.doesNotMatch(mainWindow, /LogsPopup|PropertiesPopup|FloatingPanelStyle/)
   assert.match(mainWindowCode, /new LogWindow/)
+  assert.match(mainWindowCode, /new PropertiesWindow/)
   assert.match(logWindow, /<ListBox\b[\s\S]*?ItemsSource="\{Binding Logs\}"/)
   assert.match(logWindow, /<StatusBar\b/)
+  assert.match(propertiesWindow, /<Window\b[\s\S]*?Title="属性"/)
+  assert.doesNotMatch(propertiesWindow, /AllowsTransparency|CornerRadius="8|DropShadowEffect|FloatingPanelStyle/)
 
   assert.match(helpWindow, /<TabControl Grid\.Row="0">/)
   assert.match(helpWindow, /<GroupBox Header="/)

@@ -353,7 +353,7 @@
                         <GroupBox Header="顶部工具栏与面板" Margin="0,0,0,12">
                             <StackPanel Margin="8,4,8,6">
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 项目、脚本、添加操作、运行控制、状态和日志集中在窗口顶部；展开项使用原生菜单显示。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 属性以可拖动浮层显示；日志在独立的原生窗口中显示，可从顶部“日志”打开或关闭。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 画布右键菜单使用系统原生菜单；属性与日志分别在独立的原生窗口中显示。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 录制或运行期间，与项目和脚本有关的编辑操作会暂时禁用，结束后自动恢复。"/>
                             </StackPanel>
                         </GroupBox>
@@ -363,7 +363,7 @@
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 默认项目目录：新建、打开和保存项目时优先使用的文件夹。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• Gemini OCR API 密钥：供文本判断的 Gemini OCR 模式使用。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 启动时顶部面板默认收起，流程画布直接占据工具栏下方的主要区域。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 顶部菜单和属性浮层不会挤压画布；日志窗口可独立移动、缩放和关闭。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 顶部菜单、属性窗口和日志窗口不会挤压画布；窗口可独立移动、缩放和关闭。"/>
                             </StackPanel>
                         </GroupBox>
                     </StackPanel>

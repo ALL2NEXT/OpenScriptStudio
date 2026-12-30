@@ -1,7 +1,9 @@
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
+using System.Windows.Controls.Primitives;
 using GameFlowStudio.Desktop.Services;
 using GameFlowStudio.Desktop.ViewModels;
 
@@ -9,27 +11,21 @@ namespace GameFlowStudio.Desktop.Views;
 
 public partial class MainWindow : Window
 {
-    private const double PropertiesPopupWidth = 460;
-    private const double PropertiesPopupHeight = 500;
-    private const double PropertiesPopupGap = 12;
-    private const double PropertiesPopupMargin = 12;
     private readonly MainViewModel _viewModel;
     private readonly IEditorBridge _editor;
     private bool _closePreparationStarted;
     private bool _allowClose;
-    private bool _syncingTopPopups;
-    private bool _isDraggingPropertiesPopup;
+    private bool _syncingSecondaryWindows;
+    private PropertiesWindow? _propertiesWindow;
     private LogWindow? _logsWindow;
-    private Point _propertiesDragStartPointer;
-    private double _propertiesDragStartLeft;
-    private double _propertiesDragStartTop;
     public string? StartupProjectPath { get; set; }
 
     public MainWindow(MainViewModel viewModel, IEditorBridge editor)
     {
         InitializeComponent(); _viewModel = viewModel; _editor = editor; DataContext = viewModel;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        Loaded += OnLoaded; Closing += OnClosing; SizeChanged += OnWindowSizeChanged;
+        _editor.MessageReceived += OnEditorMessage;
+        Loaded += OnLoaded; Closing += OnClosing;
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -38,7 +34,7 @@ public partial class MainWindow : Window
         {
             await _viewModel.InitializeAsync();
             RebuildScriptMenu();
-            SyncTopPopups();
+            SyncSecondaryWindows();
             Width = Math.Max(MinWidth, _viewModel.Settings.WindowWidth); Height = Math.Max(MinHeight, _viewModel.Settings.WindowHeight);
             if (_viewModel.Settings.WindowLeft.HasValue && _viewModel.Settings.WindowTop.HasValue) { Left = _viewModel.Settings.WindowLeft.Value; Top = _viewModel.Settings.WindowTop.Value; }
             await _editor.InitializeAsync(EditorWebView);
@@ -51,22 +47,58 @@ public partial class MainWindow : Window
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(MainViewModel.IsPropertiesPaneVisible)
-            or nameof(MainViewModel.PropertiesPanelAnchor)
             or nameof(MainViewModel.IsOutputPaneVisible))
-            SyncTopPopups();
+            SyncSecondaryWindows();
     }
 
-    private void SyncTopPopups()
+    private void SyncSecondaryWindows()
     {
-        _syncingTopPopups = true;
+        _syncingSecondaryWindows = true;
         try
         {
-            if (_viewModel.IsPropertiesPaneVisible) PositionPropertiesPopup();
-            PropertiesPopup.IsOpen = _viewModel.IsPropertiesPaneVisible;
+            if (_viewModel.IsPropertiesPaneVisible) ShowPropertiesWindow();
+            else HidePropertiesWindow();
             if (_viewModel.IsOutputPaneVisible) ShowLogsWindow();
             else HideLogsWindow();
         }
-        finally { _syncingTopPopups = false; }
+        finally { _syncingSecondaryWindows = false; }
+    }
+
+    private void ShowPropertiesWindow()
+    {
+        var shouldActivate = _propertiesWindow is null;
+        if (_propertiesWindow is null)
+        {
+            _propertiesWindow = new PropertiesWindow { Owner = this, DataContext = _viewModel };
+            _propertiesWindow.Closed += PropertiesWindowClosed;
+        }
+        if (!_propertiesWindow.IsVisible)
+        {
+            _propertiesWindow.Show();
+            shouldActivate = true;
+        }
+        if (_propertiesWindow.WindowState == WindowState.Minimized)
+        {
+            _propertiesWindow.WindowState = WindowState.Normal;
+            shouldActivate = true;
+        }
+        if (shouldActivate) _propertiesWindow.Activate();
+    }
+
+    private void HidePropertiesWindow()
+    {
+        if (_propertiesWindow?.IsVisible == true) _propertiesWindow.Hide();
+    }
+
+    private void PropertiesWindowClosed(object? sender, EventArgs e)
+    {
+        if (sender is PropertiesWindow window && ReferenceEquals(window, _propertiesWindow))
+        {
+            window.Closed -= PropertiesWindowClosed;
+            _propertiesWindow = null;
+        }
+        if (_allowClose || _syncingSecondaryWindows || !_viewModel.IsPropertiesPaneVisible) return;
+        _viewModel.TogglePropertiesPaneCommand.Execute(null);
     }
 
     private void ShowLogsWindow()
@@ -102,7 +134,7 @@ public partial class MainWindow : Window
             window.Closed -= LogsWindowClosed;
             _logsWindow = null;
         }
-        if (_allowClose || _syncingTopPopups || !_viewModel.IsOutputPaneVisible) return;
+        if (_allowClose || _syncingSecondaryWindows || !_viewModel.IsOutputPaneVisible) return;
         _viewModel.ToggleOutputPaneCommand.Execute(null);
     }
 
@@ -147,97 +179,117 @@ public partial class MainWindow : Window
         return item;
     }
 
-    private void PositionPropertiesPopup()
+    private void OnEditorMessage(object? sender, EditorMessage message)
     {
-        if (!TryGetPropertiesPopupLimits(out var maxLeft, out var maxTop)) return;
-        var left = maxLeft;
-        var top = PropertiesPopupMargin;
-
-        if (_viewModel.PropertiesPanelAnchor is { } anchor)
+        if (message.Type != "context_menu_request") return;
+        if (!Dispatcher.CheckAccess())
         {
-            var right = anchor.Right + PropertiesPopupGap;
-            var leftSide = anchor.Left - PropertiesPopupWidth - PropertiesPopupGap;
-            left = right <= maxLeft
-                ? right
-                : leftSide >= PropertiesPopupMargin
-                    ? leftSide
-                    : right;
-            top = anchor.Top;
+            Dispatcher.BeginInvoke(() => ShowEditorContextMenu(message.Payload));
+            return;
+        }
+        ShowEditorContextMenu(message.Payload);
+    }
+
+    private void ShowEditorContextMenu(JsonElement payload)
+    {
+        if (payload.ValueKind != JsonValueKind.Object
+            || !TryReadString(payload, "target", out var target)
+            || target is not ("canvas" or "node" or "edge" or "group"))
+            return;
+
+        var targetId = payload.TryGetProperty("targetId", out var targetIdElement)
+            && targetIdElement.ValueKind == JsonValueKind.String
+            ? targetIdElement.GetString()
+            : null;
+        if (target != "canvas" && string.IsNullOrWhiteSpace(targetId)) return;
+
+        var readOnly = ReadBoolean(payload, "readOnly");
+        var hasCopiedNodes = ReadBoolean(payload, "hasCopiedNodes");
+        var selectedCount = ReadInt32(payload, "selectedCount");
+        var menu = new ContextMenu
+        {
+            PlacementTarget = EditorWebView,
+            Placement = PlacementMode.MousePoint,
+        };
+
+        switch (target)
+        {
+            case "canvas":
+                AddEditorMenuItem(menu.Items, "剪切", target, targetId, "cut", !readOnly && selectedCount > 0);
+                AddEditorMenuItem(menu.Items, "复制", target, targetId, "copy", !readOnly && selectedCount > 0);
+                AddEditorMenuItem(menu.Items, "粘贴", target, targetId, "paste", !readOnly && hasCopiedNodes);
+                AddEditorMenuItem(menu.Items, "删除", target, targetId, "delete", !readOnly && selectedCount > 0);
+                menu.Items.Add(new Separator());
+                AddEditorMenuItem(menu.Items, "全选", target, targetId, "selectAll", !readOnly);
+                AddEditorMenuItem(menu.Items, "反选", target, targetId, "invert", !readOnly);
+                menu.Items.Add(new Separator());
+                AddEditorMenuItem(menu.Items, "折叠", target, targetId, "group", !readOnly && selectedCount >= 2);
+                break;
+            case "edge":
+                AddEditorMenuItem(menu.Items, "删除", target, targetId, "delete", !readOnly);
+                break;
+            case "group":
+                AddEditorMenuItem(menu.Items, "展开/折叠卡片组", target, targetId, "toggleGroup", !readOnly);
+                AddEditorMenuItem(menu.Items, "取消卡片组", target, targetId, "ungroup", !readOnly);
+                break;
+            default:
+                AddEditorMenuItem(menu.Items, "剪切", target, targetId, "cut", !readOnly);
+                AddEditorMenuItem(menu.Items, "复制", target, targetId, "copy", !readOnly);
+                AddEditorMenuItem(menu.Items, "删除", target, targetId, "delete", !readOnly);
+                menu.Items.Add(new Separator());
+                AddEditorMenuItem(menu.Items, "属性", target, targetId, "properties");
+                AddEditorMenuItem(menu.Items, "折叠", target, targetId, "group", !readOnly && selectedCount >= 2);
+                break;
         }
 
-        SetPropertiesPopupPosition(left, top, maxLeft, maxTop);
+        menu.IsOpen = true;
     }
 
-    private void MovePropertiesPopup(double left, double top)
+    private void AddEditorMenuItem(
+        ItemCollection items,
+        string header,
+        string target,
+        string? targetId,
+        string action,
+        bool isEnabled = true)
     {
-        if (!TryGetPropertiesPopupLimits(out var maxLeft, out var maxTop)) return;
-        SetPropertiesPopupPosition(left, top, maxLeft, maxTop);
+        var item = new MenuItem { Header = header, IsEnabled = isEnabled };
+        item.Click += (_, _) => SendEditorContextMenuAction(target, targetId, action);
+        items.Add(item);
     }
 
-    private bool TryGetPropertiesPopupLimits(out double maxLeft, out double maxTop)
+    private async void SendEditorContextMenuAction(string target, string? targetId, string action)
     {
-        var availableWidth = EditorWebView.ActualWidth;
-        var availableHeight = EditorWebView.ActualHeight;
-        maxLeft = 0;
-        maxTop = 0;
-        if (availableWidth <= 0 || availableHeight <= 0) return false;
-        maxLeft = Math.Max(PropertiesPopupMargin, availableWidth - PropertiesPopupWidth - PropertiesPopupMargin);
-        maxTop = Math.Max(PropertiesPopupMargin, availableHeight - PropertiesPopupHeight - PropertiesPopupMargin);
-        return true;
+        try
+        {
+            await _editor.SendAsync("context_menu_action", new { target, targetId, action });
+        }
+        catch (Exception exception)
+        {
+            Debug.WriteLine($"Failed to send editor context menu action '{action}': {exception}");
+        }
     }
 
-    private void SetPropertiesPopupPosition(double left, double top, double maxLeft, double maxTop)
+    private static bool TryReadString(JsonElement source, string propertyName, out string value)
     {
-        PropertiesPopup.HorizontalOffset = Math.Clamp(left, PropertiesPopupMargin, maxLeft);
-        PropertiesPopup.VerticalOffset = Math.Clamp(top, PropertiesPopupMargin, maxTop);
+        if (source.TryGetProperty(propertyName, out var property) && property.ValueKind == JsonValueKind.String)
+        {
+            value = property.GetString() ?? string.Empty;
+            return value.Length > 0;
+        }
+        value = string.Empty;
+        return false;
     }
 
-    private void PropertiesHeaderPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton != MouseButton.Left || sender is not IInputElement dragHandle) return;
-        _isDraggingPropertiesPopup = true;
-        _propertiesDragStartPointer = e.GetPosition(EditorWebView);
-        _propertiesDragStartLeft = PropertiesPopup.HorizontalOffset;
-        _propertiesDragStartTop = PropertiesPopup.VerticalOffset;
-        dragHandle.CaptureMouse();
-        e.Handled = true;
-    }
+    private static bool ReadBoolean(JsonElement source, string propertyName) =>
+        source.TryGetProperty(propertyName, out var property) && property.ValueKind == JsonValueKind.True;
 
-    private void PropertiesHeaderPreviewMouseMove(object sender, MouseEventArgs e)
-    {
-        if (!_isDraggingPropertiesPopup) return;
-        var pointer = e.GetPosition(EditorWebView);
-        MovePropertiesPopup(
-            _propertiesDragStartLeft + pointer.X - _propertiesDragStartPointer.X,
-            _propertiesDragStartTop + pointer.Y - _propertiesDragStartPointer.Y);
-        e.Handled = true;
-    }
-
-    private void PropertiesHeaderPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-    {
-        if (!_isDraggingPropertiesPopup) return;
-        _isDraggingPropertiesPopup = false;
-        if (sender is IInputElement dragHandle && dragHandle.IsMouseCaptured) dragHandle.ReleaseMouseCapture();
-        e.Handled = true;
-    }
-
-    private void PropertiesHeaderLostMouseCapture(object sender, MouseEventArgs e)
-    {
-        _isDraggingPropertiesPopup = false;
-    }
-
-    private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (_viewModel.IsPropertiesPaneVisible) PositionPropertiesPopup();
-    }
-
-    private void TopPopupClosed(object? sender, EventArgs e)
-    {
-        if (_syncingTopPopups) return;
-        if (ReferenceEquals(sender, PropertiesPopup)) _isDraggingPropertiesPopup = false;
-        var closedOpenPane = ReferenceEquals(sender, PropertiesPopup) && _viewModel.IsPropertiesPaneVisible;
-        if (closedOpenPane) _viewModel.CloseTopPanelsCommand.Execute(null);
-    }
+    private static int ReadInt32(JsonElement source, string propertyName) =>
+        source.TryGetProperty(propertyName, out var property)
+        && property.ValueKind == JsonValueKind.Number
+        && property.TryGetInt32(out var value)
+            ? value
+            : 0;
 
     private async void OnClosing(object? sender, CancelEventArgs e)
     {
@@ -266,6 +318,13 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _editor.MessageReceived -= OnEditorMessage;
+        if (_propertiesWindow is not null)
+        {
+            _propertiesWindow.Closed -= PropertiesWindowClosed;
+            _propertiesWindow.Close();
+            _propertiesWindow = null;
+        }
         if (_logsWindow is not null)
         {
             _logsWindow.Closed -= LogsWindowClosed;

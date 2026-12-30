@@ -3,6 +3,25 @@ import { postBridgeMessage, subscribeBridge } from '../services/bridge'
 import type { BridgeMessage, NodeDataUpdate, NodeType, WorkflowDocument } from '../types/workflow'
 import { isNodeDataUpdate, isNodeType, isWorkflowDocument, readRecord } from '../types/workflowGuards'
 
+export type EditorContextMenuTarget = 'canvas' | 'node' | 'edge' | 'group'
+export type EditorContextMenuAction =
+  | 'cut'
+  | 'copy'
+  | 'paste'
+  | 'delete'
+  | 'selectAll'
+  | 'invert'
+  | 'group'
+  | 'properties'
+  | 'toggleGroup'
+  | 'ungroup'
+
+export interface EditorContextMenuCommand {
+  target: EditorContextMenuTarget
+  targetId: string | null
+  action: EditorContextMenuAction
+}
+
 interface EditorBridgeHandlers {
   exportDocument: () => WorkflowDocument
   importDocument: (document: WorkflowDocument) => void
@@ -11,6 +30,7 @@ interface EditorBridgeHandlers {
   updateExecutionStatus: (nodeId: string, status: 'running' | 'success' | 'error') => void
   clearExecutionState: () => void
   setReadOnly: (readOnly: boolean) => void
+  executeContextMenuAction: (command: EditorContextMenuCommand) => void
 }
 
 export function useEditorBridge(handlers: EditorBridgeHandlers): void {
@@ -84,6 +104,20 @@ function routeMessage(message: BridgeMessage, handlers: EditorBridgeHandlers): v
       postBridgeMessage('editor_readonly_set', { success: true, readOnly: payload.readOnly }, message.requestId)
       break
     }
+    case 'context_menu_action': {
+      const payload = readRecord(message.payload)
+      if (!payload
+        || !isContextMenuTarget(payload.target)
+        || !isContextMenuAction(payload.action)
+        || (payload.targetId !== null && !isNonEmptyString(payload.targetId)))
+        return reject(message.type, 'invalid context menu command')
+      handlers.executeContextMenuAction({
+        target: payload.target,
+        targetId: payload.targetId,
+        action: payload.action,
+      })
+      break
+    }
   }
 }
 
@@ -109,4 +143,21 @@ function reportError(type: string, error: unknown): void {
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0
+}
+
+function isContextMenuTarget(value: unknown): value is EditorContextMenuTarget {
+  return value === 'canvas' || value === 'node' || value === 'edge' || value === 'group'
+}
+
+function isContextMenuAction(value: unknown): value is EditorContextMenuAction {
+  return value === 'cut'
+    || value === 'copy'
+    || value === 'paste'
+    || value === 'delete'
+    || value === 'selectAll'
+    || value === 'invert'
+    || value === 'group'
+    || value === 'properties'
+    || value === 'toggleGroup'
+    || value === 'ungroup'
 }

@@ -83,7 +83,6 @@ public sealed class MainViewModel : ObservableObject
     private readonly HashSet<long> _runtimeLogSequences = [];
     private GridLength _toolboxPaneWidth = new(220);
     private GridLength _propertiesPaneWidth = new(320);
-    private Rect? _propertiesPanelAnchor;
     private GridLength _outputPaneHeight = new(220);
     private GridLength _lastToolboxPaneWidth = new(220);
     private GridLength _lastPropertiesPaneWidth = new(320);
@@ -283,7 +282,6 @@ public sealed class MainViewModel : ObservableObject
     }
     public GridLength ToolboxPaneWidth { get => _toolboxPaneWidth; set { if (Set(ref _toolboxPaneWidth, value)) Raise(nameof(LeftSidebarWidth)); } }
     public GridLength PropertiesPaneWidth { get => _propertiesPaneWidth; set => Set(ref _propertiesPaneWidth, value); }
-    public Rect? PropertiesPanelAnchor { get => _propertiesPanelAnchor; private set => Set(ref _propertiesPanelAnchor, value); }
     public GridLength OutputPaneHeight { get => _outputPaneHeight; set => Set(ref _outputPaneHeight, value); }
     public GridLength ProjectFilesPaneWidth { get => _projectFilesPaneWidth; set { if (Set(ref _projectFilesPaneWidth, value)) Raise(nameof(LeftSidebarWidth)); } }
     public GridLength ScriptListPaneWidth { get => _scriptListPaneWidth; set { if (Set(ref _scriptListPaneWidth, value)) Raise(nameof(LeftSidebarWidth)); } }
@@ -456,7 +454,6 @@ public sealed class MainViewModel : ObservableObject
                   case "node_selected": ReadSelection(message.Payload); break;
                   case "node_context_menu":
                       ReadSelection(message.Payload);
-                      PropertiesPanelAnchor = ReadPropertiesPanelAnchor(message.Payload);
                       if (!IsPropertiesPaneVisible) TogglePropertiesPane();
                       break;
               }
@@ -502,28 +499,6 @@ public sealed class MainViewModel : ObservableObject
                 selected.Parameters.Add(new(confidenceName, defaultConfidence, JsonValueKind.Number, OnSelectedNodeEditorChanged));
         }
         SelectedNode = selected;
-    }
-
-    private static Rect? ReadPropertiesPanelAnchor(JsonElement payload)
-    {
-        if (!payload.TryGetProperty("anchor", out var anchor) || anchor.ValueKind != JsonValueKind.Object) return null;
-        if (!TryReadFiniteNumber(anchor, "left", out var left)
-            || !TryReadFiniteNumber(anchor, "top", out var top)
-            || !TryReadFiniteNumber(anchor, "width", out var width)
-            || !TryReadFiniteNumber(anchor, "height", out var height)
-            || width <= 0
-            || height <= 0)
-            return null;
-        return new Rect(left, top, width, height);
-    }
-
-    private static bool TryReadFiniteNumber(JsonElement source, string propertyName, out double value)
-    {
-        value = 0;
-        return source.TryGetProperty(propertyName, out var property)
-            && property.ValueKind == JsonValueKind.Number
-            && property.TryGetDouble(out value)
-            && double.IsFinite(value);
     }
 
     private void OnSelectedNodeEditorChanged()
@@ -1122,7 +1097,6 @@ public sealed class MainViewModel : ObservableObject
         if (item is null) return;
         await SelectScriptAsync(item);
         SelectedNode = null;
-        PropertiesPanelAnchor = null;
         IsScriptPropertiesVisible = true;
         if (!IsPropertiesPaneVisible) TogglePropertiesPane();
     }

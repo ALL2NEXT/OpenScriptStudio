@@ -4,26 +4,13 @@ import {
   type Connection, type Edge, type NodeMouseHandler, type OnSelectionChangeParams,
 } from '@xyflow/react'
 import { EditorErrorBoundary } from './components/EditorErrorBoundary'
-import { useEditorBridge } from './hooks/useEditorBridge'
+import { useEditorBridge, type EditorContextMenuCommand, type EditorContextMenuTarget } from './hooks/useEditorBridge'
 import { useNodeClipboard } from './hooks/useNodeClipboard'
 import { useWorkflowDocument } from './hooks/useWorkflowDocument'
 import { GameNodeView } from './nodes/GameNode'
 import { GroupNodeView } from './nodes/GroupNode'
 import { postBridgeMessage } from './services/bridge'
 import type { GameFlowNode } from './types/workflow'
-
-interface ContextMenuState {
-  target: 'canvas' | 'node' | 'edge' | 'group'
-  targetId: string | null
-  x: number
-  y: number
-  anchor?: {
-    left: number
-    top: number
-    width: number
-    height: number
-  }
-}
 
 interface RightSelectionState {
   pointerId: number
@@ -45,6 +32,84 @@ function EditorCanvas() {
   const flow = useReactFlow<GameFlowNode, Edge>()
   const nodeTypes = useMemo(() => ({ gameNode: GameNodeView, groupNode: GroupNodeView }), [])
   const renderEdges = useMemo(() => edges.map(edge => ({ ...edge, style: { ...edge.style, strokeWidth: 2 } })), [edges])
+  const { copyNodes, pasteNodes, hasCopiedNodes } = useNodeClipboard(document.nodes, document.setNodes, document.readOnly, document.markChanged)
+  const selectedNodeIds = useMemo(() => nodes.filter(node => node.selected && !node.data.group).map(node => node.id), [nodes])
+  const [selectionBox, setSelectionBox] = useState<SelectionBox | null>(null)
+  const rightSelection = useRef<RightSelectionState | null>(null)
+
+  const requestContextMenu = useCallback((
+    target: EditorContextMenuTarget,
+    targetId: string | null,
+    selectedCount: number,
+  ) => {
+    postBridgeMessage('context_menu_request', {
+      target,
+      targetId,
+      readOnly: document.readOnly,
+      selectedCount,
+      hasCopiedNodes,
+    })
+  }, [document.readOnly, hasCopiedNodes])
+
+  const executeContextMenuAction = useCallback(({ target, targetId, action }: EditorContextMenuCommand) => {
+    if (document.readOnly && action !== 'properties') return
+
+    switch (action) {
+      case 'cut': {
+        const ids = target === 'node' && targetId
+          ? (nodes.find(node => node.id === targetId)?.selected && selectedNodeIds.length > 0 ? selectedNodeIds : [targetId])
+          : target === 'canvas' ? selectedNodeIds : []
+        if (ids.length === 0) return
+        copyNodes(ids)
+        deleteNodes(ids)
+        break
+      }
+      case 'copy': {
+        const ids = target === 'node' && targetId ? [targetId] : target === 'canvas' ? selectedNodeIds : []
+        if (ids.length > 0) copyNodes(ids)
+        break
+      }
+      case 'paste':
+        if (target === 'canvas') pasteNodes()
+        break
+      case 'delete':
+        if (target === 'canvas' && selectedNodeIds.length > 0) deleteNodes(selectedNodeIds)
+        else if (target === 'node' && targetId) deleteNodes([targetId])
+        else if (target === 'edge' && targetId) deleteEdges([targetId])
+        break
+      case 'selectAll':
+        if (target === 'canvas') selectAllNodes()
+        break
+      case 'invert':
+        if (target === 'canvas') invertNodeSelection()
+        break
+      case 'group':
+        if (target === 'canvas' || target === 'node') groupNodes(selectedNodeIds)
+        break
+      case 'properties': {
+        if (target !== 'node' || !targetId) return
+        const node = nodes.find(item => item.id === targetId)
+        if (!node) return
+        selectNodes([node.id])
+        postBridgeMessage('node_context_menu', {
+          nodeId: node.id,
+          nodeType: node.data.nodeType,
+          data: node.data,
+        })
+        break
+      }
+      case 'toggleGroup':
+        if (target === 'group' && targetId) toggleGroup(targetId)
+        break
+      case 'ungroup':
+        if (target === 'group' && targetId) ungroup(targetId)
+        break
+    }
+  }, [
+    copyNodes, deleteEdges, deleteNodes, document.readOnly, groupNodes, invertNodeSelection, nodes, pasteNodes,
+    selectAllNodes, selectNodes, selectedNodeIds, toggleGroup, ungroup,
+  ])
+
   const bridgeHandlers = useMemo(() => ({
     exportDocument: document.exportDocument,
     importDocument: document.importDocument,
@@ -53,26 +118,10 @@ function EditorCanvas() {
     updateExecutionStatus: document.updateExecutionStatus,
     clearExecutionState: document.clearExecutionState,
     setReadOnly: document.setReadOnly,
-  }), [document.addNode, document.clearExecutionState, document.exportDocument, document.importDocument, document.setReadOnly, document.updateExecutionStatus, document.updateNodeData])
+    executeContextMenuAction,
+  }), [document.addNode, document.clearExecutionState, document.exportDocument, document.importDocument, document.setReadOnly, document.updateExecutionStatus, document.updateNodeData, executeContextMenuAction])
 
   useEditorBridge(bridgeHandlers)
-  const { copyNodes, pasteNodes, hasCopiedNodes } = useNodeClipboard(document.nodes, document.setNodes, document.readOnly, document.markChanged)
-  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
-  const [selectionBox, setSelectionBox] = useState<SelectionBox | null>(null)
-  const rightSelection = useRef<RightSelectionState | null>(null)
-
-  useEffect(() => {
-    const closeContextMenu = () => setContextMenu(null)
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeContextMenu()
-    }
-    window.addEventListener('click', closeContextMenu)
-    window.addEventListener('keydown', closeOnEscape)
-    return () => {
-      window.removeEventListener('click', closeContextMenu)
-      window.removeEventListener('keydown', closeOnEscape)
-    }
-  }, [])
 
   useEffect(() => {
     const onPointerMove = (event: PointerEvent) => {
@@ -145,31 +194,24 @@ function EditorCanvas() {
     event.preventDefault()
     event.stopPropagation()
     if (node.data.group) {
-      setContextMenu({ target: 'group', targetId: node.id, x: event.clientX, y: event.clientY })
+      requestContextMenu('group', node.id, 0)
       return
     }
+    const selectedCount = node.selected ? selectedNodeIds.length : 1
     if (!node.selected) selectNodes([node.id])
-    const nodeElement = event.target instanceof Element ? event.target.closest('.react-flow__node') : null
-    const bounds = (nodeElement ?? event.currentTarget).getBoundingClientRect()
-    setContextMenu({
-      target: 'node',
-      targetId: node.id,
-      x: event.clientX,
-      y: event.clientY,
-      anchor: { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height },
-    })
-  }, [selectNodes])
+    requestContextMenu('node', node.id, selectedCount)
+  }, [requestContextMenu, selectNodes, selectedNodeIds.length])
 
   const onEdgeContextMenu = useCallback((event: ReactMouseEvent, edge: Edge) => {
     event.preventDefault()
     event.stopPropagation()
-    setContextMenu({ target: 'edge', targetId: edge.id, x: event.clientX, y: event.clientY })
-  }, [])
+    requestContextMenu('edge', edge.id, 0)
+  }, [requestContextMenu])
 
   const onEditorPointerDownCapture = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 2 || event.pointerType !== 'mouse') return
     const target = event.target instanceof Element ? event.target : null
-    if (target?.closest('.react-flow__node, .react-flow__edge, .react-flow__controls, .flow-toolbar, .node-context-menu, .empty-hint')) return
+    if (target?.closest('.react-flow__node, .react-flow__edge, .react-flow__controls, .flow-toolbar, .empty-hint')) return
 
     event.preventDefault()
     event.stopPropagation()
@@ -181,106 +223,14 @@ function EditorCanvas() {
     }
     const bounds = rightSelection.current.bounds
     setSelectionBox({ left: event.clientX - bounds.left, top: event.clientY - bounds.top, width: 0, height: 0 })
-    setContextMenu(null)
   }, [])
 
   const onPaneContextMenu = useCallback((event: ReactMouseEvent | globalThis.MouseEvent) => {
     event.preventDefault()
-    setContextMenu({ target: 'canvas', targetId: null, x: event.clientX, y: event.clientY })
-  }, [])
+    requestContextMenu('canvas', null, selectedNodeIds.length)
+  }, [requestContextMenu, selectedNodeIds.length])
 
-  const selectedNodeIds = useMemo(() => nodes.filter(node => node.selected && !node.data.group).map(node => node.id), [nodes])
-
-  const copyContextNode = useCallback(() => {
-    if (!contextMenu || contextMenu.target !== 'node' || contextMenu.targetId === null) return
-    copyNodes([contextMenu.targetId])
-    setContextMenu(null)
-  }, [contextMenu, copyNodes])
-
-  const cutContextNode = useCallback(() => {
-    if (!contextMenu || contextMenu.target !== 'node' || contextMenu.targetId === null) return
-    const node = nodes.find(item => item.id === contextMenu.targetId)
-    const ids = node?.selected && selectedNodeIds.length > 0 ? selectedNodeIds : [contextMenu.targetId]
-    copyNodes(ids)
-    deleteNodes(ids)
-    setContextMenu(null)
-  }, [contextMenu, copyNodes, deleteNodes, nodes, selectedNodeIds])
-
-  const deleteContextNode = useCallback(() => {
-    if (!contextMenu || contextMenu.target !== 'node' || contextMenu.targetId === null) return
-    deleteNodes([contextMenu.targetId])
-    setContextMenu(null)
-  }, [contextMenu, deleteNodes])
-
-  const copySelectedNodes = useCallback(() => {
-    if (selectedNodeIds.length === 0) return
-    copyNodes(selectedNodeIds)
-    setContextMenu(null)
-  }, [copyNodes, selectedNodeIds])
-
-  const cutSelectedNodes = useCallback(() => {
-    if (selectedNodeIds.length === 0) return
-    copyNodes(selectedNodeIds)
-    deleteNodes(selectedNodeIds)
-    setContextMenu(null)
-  }, [copyNodes, deleteNodes, selectedNodeIds])
-
-  const deleteSelectedNodes = useCallback(() => {
-    if (selectedNodeIds.length === 0) return
-    deleteNodes(selectedNodeIds)
-    setContextMenu(null)
-  }, [deleteNodes, selectedNodeIds])
-
-  const deleteContextEdge = useCallback(() => {
-    if (!contextMenu || contextMenu.target !== 'edge' || contextMenu.targetId === null) return
-    deleteEdges([contextMenu.targetId])
-    setContextMenu(null)
-  }, [contextMenu, deleteEdges])
-
-  const openContextProperties = useCallback(() => {
-    if (!contextMenu || contextMenu.target !== 'node' || contextMenu.targetId === null) return
-    const node = nodes.find(item => item.id === contextMenu.targetId)
-    if (!node) return
-    selectNodes([node.id])
-    postBridgeMessage('node_context_menu', {
-      nodeId: node.id,
-      nodeType: node.data.nodeType,
-      data: node.data,
-      anchor: contextMenu.anchor,
-    })
-    setContextMenu(null)
-  }, [contextMenu, nodes, selectNodes])
-
-  const pasteContextNodes = useCallback(() => {
-    if (!contextMenu || contextMenu.target !== 'canvas') return
-    pasteNodes()
-    setContextMenu(null)
-  }, [contextMenu, pasteNodes])
-
-  const groupSelectedNodes = useCallback(() => {
-    groupNodes(selectedNodeIds)
-    setContextMenu(null)
-  }, [groupNodes, selectedNodeIds])
-
-  const toggleContextGroup = useCallback(() => {
-    if (!contextMenu?.targetId) return
-    toggleGroup(contextMenu.targetId)
-    setContextMenu(null)
-  }, [contextMenu, toggleGroup])
-
-  const ungroupContextGroup = useCallback(() => {
-    if (!contextMenu?.targetId) return
-    ungroup(contextMenu.targetId)
-    setContextMenu(null)
-  }, [contextMenu, ungroup])
-
-  const contextMenuIsValid = contextMenu !== null
-    && (contextMenu.target === 'canvas'
-      || (contextMenu.target === 'node' && contextMenu.targetId !== null && nodes.some(node => node.id === contextMenu.targetId))
-      || (contextMenu.target === 'group' && contextMenu.targetId !== null && nodes.some(node => node.id === contextMenu.targetId && !!node.data.group))
-      || (contextMenu.target === 'edge' && contextMenu.targetId !== null && edges.some(edge => edge.id === contextMenu.targetId)))
-
-  return <div className="editor" onPointerDownCapture={onEditorPointerDownCapture} onClick={() => setContextMenu(null)} onContextMenu={event => event.preventDefault()}>
+  return <div className="editor" onPointerDownCapture={onEditorPointerDownCapture} onContextMenu={event => event.preventDefault()}>
     {document.nodes.length === 0 && <div className="empty-hint"><div><strong>暂无节点</strong><br />从顶部工具栏添加操作卡片</div></div>}
     <ReactFlow
       nodes={document.nodes} edges={renderEdges} nodeTypes={nodeTypes}
@@ -304,34 +254,6 @@ function EditorCanvas() {
       </Controls>
     </ReactFlow>
     {selectionBox && <div className="right-selection-box" style={selectionBox} aria-hidden="true" />}
-    {contextMenuIsValid && contextMenu && <div className="node-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} onClick={event => event.stopPropagation()} onContextMenu={event => event.preventDefault()}>
-      {contextMenu.target === 'canvas' ? (
-        <>
-          <button type="button" onClick={cutSelectedNodes} disabled={document.readOnly || selectedNodeIds.length === 0}>剪切</button>
-          <button type="button" onClick={copySelectedNodes} disabled={document.readOnly || selectedNodeIds.length === 0}>复制</button>
-          <button type="button" onClick={pasteContextNodes} disabled={document.readOnly || !hasCopiedNodes}>粘贴</button>
-          <button type="button" onClick={deleteSelectedNodes} disabled={document.readOnly || selectedNodeIds.length === 0}>删除</button>
-          <button type="button" onClick={selectAllNodes} disabled={document.readOnly}>全选</button>
-          <button type="button" onClick={invertNodeSelection} disabled={document.readOnly}>反选</button>
-          <button type="button" onClick={groupSelectedNodes} disabled={document.readOnly || selectedNodeIds.length < 2}>折叠</button>
-        </>
-      ) : contextMenu.target === 'edge' ? (
-        <button type="button" onClick={deleteContextEdge} disabled={document.readOnly}>删除</button>
-      ) : contextMenu.target === 'group' ? (
-        <>
-          <button type="button" onClick={toggleContextGroup} disabled={document.readOnly}>展开/折叠卡片组</button>
-          <button type="button" onClick={ungroupContextGroup} disabled={document.readOnly}>取消卡片组</button>
-        </>
-      ) : (
-        <>
-          <button type="button" onClick={cutContextNode} disabled={document.readOnly}>剪切</button>
-          <button type="button" onClick={copyContextNode} disabled={document.readOnly}>复制</button>
-          <button type="button" onClick={deleteContextNode} disabled={document.readOnly}>删除</button>
-          <button type="button" onClick={openContextProperties}>属性</button>
-          <button type="button" onClick={groupSelectedNodes} disabled={document.readOnly || selectedNodeIds.length < 2}>折叠</button>
-        </>
-      )}
-    </div>}
   </div>
 }
 
