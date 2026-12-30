@@ -178,7 +178,7 @@
                                 <TextBlock Style="{StaticResource CardTitleStyle}" Text="2. 添加并连接步骤"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击顶部“添加操作”，在展开的操作卡片栏中选择节点并添加到画布。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 将节点按“开始 → 操作或判断 → 结束”的顺序连接。判断节点需要分别连接“是”和“否”分支。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 选中节点后，点击顶部“属性”，在弹出面板填写按键、坐标、窗口标题、等待时间等参数。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 右键节点并选择“属性”，在节点旁的面板填写按键、坐标、窗口标题、等待时间等参数。"/>
                             </StackPanel>
                         </Border>
 
@@ -266,7 +266,7 @@
                         <Border Style="{StaticResource HelpCardStyle}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource CardTitleStyle}" Text="编辑流程"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击顶部操作卡片会在画布添加节点；选中节点后，在顶部“属性”面板修改显示名称和操作参数。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击顶部操作卡片会在画布添加节点；右键节点并选择“属性”，在节点旁的面板修改显示名称和操作参数。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 节点右键菜单提供复制、删除和属性；画布空白处右键可粘贴节点。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 判断节点输出“是 / 否”两条分支。流程不允许形成循环，跳转节点用于跳到指定脚本或指定节点。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 画布左上角“整理”会紧凑排列节点并聚焦完整流程，适合在节点较多或画布散乱时使用。"/>
@@ -494,7 +494,7 @@
                         <Border Style="{StaticResource HelpCardStyle}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource CardTitleStyle}" Text="顶部工具栏与面板"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 项目、脚本、操作卡片、属性和日志都集中在窗口顶部；点击后从按钮下方展开对应面板。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 项目、脚本、操作卡片和日志集中在窗口顶部；点击后从按钮下方展开对应面板。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 顶部面板一次只展开一个，点击外部或关闭按钮即可收起，画布会始终保持完整宽度。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 录制或运行期间，与项目和脚本有关的编辑操作会暂时禁用，结束后自动恢复。"/>
                             </StackPanel>

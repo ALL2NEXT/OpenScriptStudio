@@ -17,6 +17,12 @@ interface ContextMenuState {
   targetId: string | null
   x: number
   y: number
+  anchor?: {
+    left: number
+    top: number
+    width: number
+    height: number
+  }
 }
 
 interface RightSelectionState {
@@ -143,7 +149,15 @@ function EditorCanvas() {
       return
     }
     if (!node.selected) selectNodes([node.id])
-    setContextMenu({ target: 'node', targetId: node.id, x: event.clientX, y: event.clientY })
+    const nodeElement = event.target instanceof Element ? event.target.closest('.react-flow__node') : null
+    const bounds = (nodeElement ?? event.currentTarget).getBoundingClientRect()
+    setContextMenu({
+      target: 'node',
+      targetId: node.id,
+      x: event.clientX,
+      y: event.clientY,
+      anchor: { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height },
+    })
   }, [selectNodes])
 
   const onEdgeContextMenu = useCallback((event: ReactMouseEvent, edge: Edge) => {
@@ -232,6 +246,7 @@ function EditorCanvas() {
       nodeId: node.id,
       nodeType: node.data.nodeType,
       data: node.data,
+      anchor: contextMenu.anchor,
     })
     setContextMenu(null)
   }, [contextMenu, nodes, selectNodes])

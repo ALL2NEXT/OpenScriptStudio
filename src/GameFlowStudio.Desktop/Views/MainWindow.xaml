@@ -425,13 +425,6 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Image Width="32"
-                               Height="32"
-                               Margin="0,0,8,0"
-                               Source="/OpenScriptStudio.Desktop;component/Assets/OpenScriptStudio.png"
-                               ToolTip="OpenScript Studio"
-                               RenderOptions.BitmapScalingMode="HighQuality"/>
-
                         <Button x:Name="AddOperationButton"
                                 Style="{StaticResource TopToolbarPrimaryButtonStyle}"
                                 Tag="{Binding IsToolboxPaneVisible}"
@@ -490,20 +483,6 @@
                                            FontSize="9"
                                            Margin="5,0,0,0"
                                            VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button x:Name="PropertiesButton"
-                                Style="{StaticResource TopToolbarButtonStyle}"
-                                Tag="{Binding IsPropertiesNavigationActive}"
-                                Command="{Binding TogglePropertiesPaneCommand}"
-                                ToolTip="查看并编辑当前脚本或节点属性">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE9E9;"
-                                           FontFamily="Segoe MDL2 Assets"
-                                           FontSize="14"
-                                           VerticalAlignment="Center"/>
-                                <TextBlock Text="属性" Margin="6,0,0,0" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
 
@@ -891,13 +870,12 @@
             </Border>
         </Popup>
         <Popup x:Name="PropertiesPopup"
-               Placement="Bottom"
-               PlacementTarget="{Binding ElementName=PropertiesButton}"
-               VerticalOffset="8"
+               Placement="Relative"
+               PlacementTarget="{Binding ElementName=EditorWebView}"
                AllowsTransparency="True"
                PopupAnimation="Fade"
                StaysOpen="False"
-               DataContext="{Binding DataContext, ElementName=PropertiesButton}"
+               DataContext="{Binding DataContext, ElementName=EditorWebView}"
                Closed="TopPopupClosed">
             <Border Style="{StaticResource FloatingPanelStyle}"
                     Width="460"
@@ -917,7 +895,13 @@
                                     AutomationProperties.Name="关闭属性面板">
                                 <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets"/>
                             </Button>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Grid Background="Transparent"
+                                  Cursor="SizeAll"
+                                  PreviewMouseLeftButtonDown="PropertiesHeaderPreviewMouseLeftButtonDown"
+                                  PreviewMouseMove="PropertiesHeaderPreviewMouseMove"
+                                  PreviewMouseLeftButtonUp="PropertiesHeaderPreviewMouseLeftButtonUp"
+                                  LostMouseCapture="PropertiesHeaderLostMouseCapture">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="&#xE9E9;"
                                            FontFamily="Segoe MDL2 Assets"
                                            FontSize="14"
@@ -953,7 +937,8 @@
                                                                   TextTrimming="CharacterEllipsis"
                                                                   VerticalAlignment="Center"/>
                                 </StackPanel>
-                            </StackPanel>
+                                </StackPanel>
+                            </Grid>
                         </DockPanel>
                     </Border>
 

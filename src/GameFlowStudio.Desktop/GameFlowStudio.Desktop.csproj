@@ -26,7 +26,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Resource Include="Assets\OpenScriptStudio.png" />
     <Content Include="..\GameFlowStudio.Editor\dist\**\*"
              Link="EditorAssets\%(RecursiveDir)%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest"
