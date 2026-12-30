@@ -35,7 +35,6 @@
         <SolidColorBrush x:Key="WarningForegroundBrush" Color="#806000" />
         <SolidColorBrush x:Key="WarningBorderBrush" Color="#D6B64C" />
         <SolidColorBrush x:Key="EditorCanvasBackgroundBrush" Color="#FFFFFF" />
-        <SolidColorBrush x:Key="LogBackgroundBrush" Color="#F8FAFC" />
         <DropShadowEffect x:Key="FloatingPanelShadow"
                           Color="#263445"
                           BlurRadius="22"

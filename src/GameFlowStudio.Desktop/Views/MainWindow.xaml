@@ -407,7 +407,7 @@
                                       Tag="&#xE713;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       Command="{Binding SettingsCommand}"/>
-                            <MenuItem x:Name="LogsButton"
+                            <MenuItem x:Name="LogsMenuItem"
                                       Header="日志"
                                       Tag="&#xE756;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
@@ -1067,82 +1067,6 @@
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
-                </DockPanel>
-            </Border>
-        </Popup>
-        <Popup x:Name="LogsPopup"
-               Placement="Bottom"
-               PlacementTarget="{Binding ElementName=LogsButton}"
-               VerticalOffset="8"
-               AllowsTransparency="True"
-               PopupAnimation="Fade"
-               StaysOpen="False"
-               DataContext="{Binding DataContext, ElementName=LogsButton}"
-               Closed="TopPopupClosed">
-            <Border Style="{StaticResource FloatingPanelStyle}"
-                    Width="640"
-                    Height="300">
-                <DockPanel>
-                    <Border DockPanel.Dock="Top"
-                            Height="42"
-                            Background="{DynamicResource SubtleSurfaceBrush}"
-                            BorderBrush="{DynamicResource WorkspaceBorderBrush}"
-                            BorderThickness="0,0,0,1"
-                            CornerRadius="8,8,0,0">
-                        <DockPanel Margin="12,0,7,0">
-                            <Button DockPanel.Dock="Right"
-                                    Style="{StaticResource PanelCloseButtonStyle}"
-                                    Command="{Binding ToggleOutputPaneCommand}"
-                                    ToolTip="关闭运行日志"
-                                    AutomationProperties.Name="关闭运行日志">
-                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets"/>
-                            </Button>
-                            <StackPanel DockPanel.Dock="Right"
-                                        Orientation="Horizontal"
-                                        VerticalAlignment="Center"
-                                        Margin="0,0,12,0">
-                                <controls:SelectableTextBlock Text="当前节点："
-                                                              Foreground="{DynamicResource TextSubtleBrush}"
-                                                              VerticalAlignment="Center"/>
-                                <controls:SelectableTextBlock Text="{Binding Path=CurrentNodeText, Mode=OneWay}"
-                                                              Margin="0,0,14,0"
-                                                              MaxWidth="100"
-                                                              TextTrimming="CharacterEllipsis"
-                                                              VerticalAlignment="Center"/>
-                                <controls:SelectableTextBlock Text="耗时："
-                                                              Foreground="{DynamicResource TextSubtleBrush}"
-                                                              VerticalAlignment="Center"/>
-                                <controls:SelectableTextBlock Text="{Binding Path=ElapsedText, Mode=OneWay}"
-                                                              VerticalAlignment="Center"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="&#xE756;"
-                                           FontFamily="Segoe MDL2 Assets"
-                                           FontSize="14"
-                                           Foreground="{DynamicResource AccentForegroundBrush}"
-                                           Margin="0,0,7,0"/>
-                                <controls:SelectableTextBlock Text="运行日志"
-                                                              FontSize="13"
-                                                              FontWeight="SemiBold"
-                                                              VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
-
-                    <ListBox ItemsSource="{Binding Logs}"
-                             Background="{DynamicResource LogBackgroundBrush}"
-                             Foreground="{DynamicResource TextPrimaryBrush}"
-                             BorderThickness="0"
-                             Padding="12,6"
-                             FontFamily="Consolas"
-                             FontSize="12">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <controls:SelectableTextBlock Text="{Binding Path=DisplayText, Mode=OneWay}"
-                                                              TextWrapping="Wrap"/>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
                 </DockPanel>
             </Border>
         </Popup>

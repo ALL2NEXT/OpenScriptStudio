@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private bool _allowClose;
     private bool _syncingTopPopups;
     private bool _isDraggingPropertiesPopup;
+    private LogWindow? _logsWindow;
     private Point _propertiesDragStartPointer;
     private double _propertiesDragStartLeft;
     private double _propertiesDragStartTop;
@@ -49,12 +50,9 @@ public partial class MainWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(MainViewModel.IsProjectFilesPaneVisible)
-            or nameof(MainViewModel.IsScriptListPaneVisible)
-            or nameof(MainViewModel.IsPropertiesPaneVisible)
+        if (e.PropertyName is nameof(MainViewModel.IsPropertiesPaneVisible)
             or nameof(MainViewModel.PropertiesPanelAnchor)
-            or nameof(MainViewModel.IsOutputPaneVisible)
-            or nameof(MainViewModel.IsAnyTopPanelOpen))
+            or nameof(MainViewModel.IsOutputPaneVisible))
             SyncTopPopups();
     }
 
@@ -65,9 +63,47 @@ public partial class MainWindow : Window
         {
             if (_viewModel.IsPropertiesPaneVisible) PositionPropertiesPopup();
             PropertiesPopup.IsOpen = _viewModel.IsPropertiesPaneVisible;
-            LogsPopup.IsOpen = _viewModel.IsOutputPaneVisible;
+            if (_viewModel.IsOutputPaneVisible) ShowLogsWindow();
+            else HideLogsWindow();
         }
         finally { _syncingTopPopups = false; }
+    }
+
+    private void ShowLogsWindow()
+    {
+        var shouldActivate = _logsWindow is null;
+        if (_logsWindow is null)
+        {
+            _logsWindow = new LogWindow { Owner = this, DataContext = _viewModel };
+            _logsWindow.Closed += LogsWindowClosed;
+        }
+        if (!_logsWindow.IsVisible)
+        {
+            _logsWindow.Show();
+            shouldActivate = true;
+        }
+        if (_logsWindow.WindowState == WindowState.Minimized)
+        {
+            _logsWindow.WindowState = WindowState.Normal;
+            shouldActivate = true;
+        }
+        if (shouldActivate) _logsWindow.Activate();
+    }
+
+    private void HideLogsWindow()
+    {
+        if (_logsWindow?.IsVisible == true) _logsWindow.Hide();
+    }
+
+    private void LogsWindowClosed(object? sender, EventArgs e)
+    {
+        if (sender is LogWindow window && ReferenceEquals(window, _logsWindow))
+        {
+            window.Closed -= LogsWindowClosed;
+            _logsWindow = null;
+        }
+        if (_allowClose || _syncingTopPopups || !_viewModel.IsOutputPaneVisible) return;
+        _viewModel.ToggleOutputPaneCommand.Execute(null);
     }
 
     private void ScriptMenuSubmenuOpened(object sender, RoutedEventArgs e)
@@ -199,8 +235,7 @@ public partial class MainWindow : Window
     {
         if (_syncingTopPopups) return;
         if (ReferenceEquals(sender, PropertiesPopup)) _isDraggingPropertiesPopup = false;
-        var closedOpenPane = (ReferenceEquals(sender, PropertiesPopup) && _viewModel.IsPropertiesPaneVisible)
-            || (ReferenceEquals(sender, LogsPopup) && _viewModel.IsOutputPaneVisible);
+        var closedOpenPane = ReferenceEquals(sender, PropertiesPopup) && _viewModel.IsPropertiesPaneVisible;
         if (closedOpenPane) _viewModel.CloseTopPanelsCommand.Execute(null);
     }
 
@@ -231,6 +266,12 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        if (_logsWindow is not null)
+        {
+            _logsWindow.Closed -= LogsWindowClosed;
+            _logsWindow.Close();
+            _logsWindow = null;
+        }
         base.OnClosed(e);
     }
 }

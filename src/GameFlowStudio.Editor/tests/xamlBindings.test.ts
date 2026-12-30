@@ -136,3 +136,20 @@ test('脚本选择作用域先包含窗口再排除不需要的目标', () => {
   assert.match(helpWindow, /包含与排除规则都须一致/)
   assert.match(helpWindow, /不能重新加入被脚本排除的目标/)
 })
+
+test('日志与帮助使用原生 WPF 窗口控件', () => {
+  const desktopDirectory = resolve('..', 'GameFlowStudio.Desktop')
+  const mainWindow = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml'), 'utf8')
+  const mainWindowCode = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml.cs'), 'utf8')
+  const helpWindow = readFileSync(resolve(desktopDirectory, 'Views', 'HelpWindow.xaml'), 'utf8')
+  const logWindow = readFileSync(resolve(desktopDirectory, 'Views', 'LogWindow.xaml'), 'utf8')
+
+  assert.doesNotMatch(mainWindow, /LogsPopup/)
+  assert.match(mainWindowCode, /new LogWindow/)
+  assert.match(logWindow, /<ListBox\b[\s\S]*?ItemsSource="\{Binding Logs\}"/)
+  assert.match(logWindow, /<StatusBar\b/)
+
+  assert.match(helpWindow, /<TabControl Grid\.Row="0">/)
+  assert.match(helpWindow, /<GroupBox Header="/)
+  assert.doesNotMatch(helpWindow, /HelpTabControlStyle|HelpCardStyle|ControlTemplate|CornerRadius/)
+})
