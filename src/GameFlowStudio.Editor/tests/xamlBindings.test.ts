@@ -59,14 +59,32 @@ test('顶部菜单使用原生图标、标题与分隔符并保持现有布局',
   const desktopDirectory = resolve('..', 'GameFlowStudio.Desktop')
   const mainWindow = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml'), 'utf8')
   const mainWindowCode = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml.cs'), 'utf8')
+  const menuIconStyle = mainWindow.match(/<Style x:Key="MenuIconStyle"[\s\S]*?<\/Style>/)?.[0]
+  const createMenuIcon = mainWindowCode.match(
+    /private static TextBlock CreateMenuIcon\(string icon\)[\s\S]*?\n    \}/,
+  )?.[0]
 
   assert.doesNotMatch(mainWindow, /ControlTemplate|HeaderTemplate|MenuIconHeaderTemplate|TopToolbarSeparatorStyle/)
+  assert.ok(menuIconStyle, '应定义统一的菜单图标样式')
+  assert.match(menuIconStyle, /<Setter Property="Width" Value="16"\/>/)
+  assert.match(menuIconStyle, /<Setter Property="Height" Value="16"\/>/)
+  assert.match(menuIconStyle, /<Setter Property="FontSize" Value="13"\/>/)
+  assert.match(menuIconStyle, /<Setter Property="HorizontalAlignment" Value="Center"\/>/)
+  assert.match(menuIconStyle, /<Setter Property="VerticalAlignment" Value="Center"\/>/)
+  assert.match(menuIconStyle, /<Setter Property="TextAlignment" Value="Center"\/>/)
+  assert.match(menuIconStyle, /Value="SubmenuHeader"[\s\S]*?<TranslateTransform Y="2"\/>/)
+  assert.match(menuIconStyle, /Value="SubmenuItem"[\s\S]*?<TranslateTransform Y="2"\/>/)
+  assert.equal([...menuIconStyle.matchAll(/<TranslateTransform Y="-2"\/>/g)].length, 1)
+  assert.equal([...menuIconStyle.matchAll(/<TranslateTransform Y="2"\/>/g)].length, 2)
   assert.ok([...mainWindow.matchAll(/<MenuItem\.Icon>/g)].length >= 20)
   assert.match(mainWindow, /<Separator\/>/)
   assert.equal([...mainWindow.matchAll(/<Separator Width="20"/g)].length, 2)
   assert.equal([...mainWindow.matchAll(/<RotateTransform Angle="90"\/>/g)].length, 2)
   assert.match(mainWindowCode, /Icon = CreateMenuIcon\(icon\)/)
   assert.match(mainWindowCode, /menuItem\.Icon = CreateMenuIcon\(item\.Icon\)/)
+  assert.ok(createMenuIcon, '应保留统一的动态菜单图标工厂方法')
+  assert.match(createMenuIcon, /SetResourceReference\(FrameworkElement\.StyleProperty, "MenuIconStyle"\)/)
+  assert.doesNotMatch(createMenuIcon, /FontFamily|FontSize|Width|Height|VerticalAlignment|RenderTransform/)
   assert.doesNotMatch(mainWindowCode, /Tag = icon/)
 })
 

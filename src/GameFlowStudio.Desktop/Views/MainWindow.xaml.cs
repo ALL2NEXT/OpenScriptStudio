@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Media;
 using GameFlowStudio.Desktop.Services;
 using GameFlowStudio.Desktop.ViewModels;
 
@@ -168,7 +167,7 @@ public partial class MainWindow : Window
         ScriptMenu.Items.Add(CreateScriptMenuItem("\uE77F", "粘贴脚本", _viewModel.PasteScriptCommand));
     }
 
-    private static MenuItem CreateScriptMenuItem(string icon, string header, System.Windows.Input.ICommand command, object? parameter = null)
+    private MenuItem CreateScriptMenuItem(string icon, string header, System.Windows.Input.ICommand command, object? parameter = null)
     {
         var item = new MenuItem
         {
@@ -187,14 +186,12 @@ public partial class MainWindow : Window
             menuItem.Icon = CreateMenuIcon(item.Icon);
     }
 
-    private static TextBlock CreateMenuIcon(string icon) => new()
+    private static TextBlock CreateMenuIcon(string icon)
     {
-        Text = icon,
-        FontFamily = new FontFamily("Segoe MDL2 Assets"),
-        FontSize = 13,
-        Width = 14,
-        VerticalAlignment = VerticalAlignment.Center,
-    };
+        var text = new TextBlock { Text = icon };
+        text.SetResourceReference(FrameworkElement.StyleProperty, "MenuIconStyle");
+        return text;
+    }
 
     private void OnEditorMessage(object? sender, EditorMessage message)
     {
