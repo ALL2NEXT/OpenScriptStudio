@@ -1,10 +1,10 @@
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Contracts.Results;
 using GameFlowStudio.Contracts.Services;
-using GameFlowStudio.Contracts.Workflows;
 
 namespace GameFlowStudio.Workflow.Validation;
 
-/// <summary>按独立规则验证工作流，并合并全部错误。</summary>
+/// <summary>对冻结的执行快照执行运行前验证，不参与项目保存校验。</summary>
 public sealed class WorkflowValidator : IWorkflowValidator
 {
     private readonly IReadOnlyList<IWorkflowValidationRule> _rules;
@@ -25,10 +25,17 @@ public sealed class WorkflowValidator : IWorkflowValidator
 
     internal WorkflowValidator(IEnumerable<IWorkflowValidationRule> rules) => _rules = rules.ToList();
 
-    public WorkflowValidationResult Validate(AutomationProject workflow)
+    public WorkflowValidationResult Validate(ExecutionSnapshot snapshot, string startScriptId)
     {
+        ArgumentNullException.ThrowIfNull(snapshot);
         var result = new WorkflowValidationResult();
-        var context = new WorkflowValidationContext(workflow);
+        var startScript = snapshot.FindScript(startScriptId);
+        if (startScript is null)
+        {
+            result.Add("active_script", $"起始脚本不存在：{startScriptId}。");
+            return result;
+        }
+        var context = new WorkflowValidationContext(snapshot, startScript);
         foreach (var rule in _rules) rule.Validate(context, result);
         return result;
     }

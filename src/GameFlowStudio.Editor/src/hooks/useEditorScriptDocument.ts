@@ -8,13 +8,26 @@ import { postBridgeMessage } from '../services/bridge'
 import { arrangeWorkflowNodes, selectWorkflowFocusNodeIds } from '../workflowLayout'
 import {
   defaultParameters, fromDocument, nodeLabels, toDocument,
-  nextActionId, type CanvasGroup, type GameFlowNode, type NodeDataUpdate, type NodeType, type WorkflowDocument,
+  nextNodeId, type CanvasGroup, type EditorScriptDocument, type GameFlowNode, type NodeDataUpdate, type NodeType,
 } from '../types/workflow'
 
-const createEmptyDocument = (): WorkflowDocument => ({
-  schemaVersion: '1.8',
-  project: { id: `project-${crypto.randomUUID()}`, name: '未命名项目', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-  variables: {}, nodes: [], edges: [], groups: [],
+const createEmptyDocument = (): EditorScriptDocument => ({
+  protocolVersion: 1,
+  projectId: `project-${crypto.randomUUID()}`,
+  revision: 0,
+  scriptId: `script-${crypto.randomUUID()}`,
+  scriptName: '主流程',
+  workflow: {
+    settings: {
+      windowScope: { enabled: false, matchPattern: '.*', excludePattern: '', executionMode: 'serial' },
+      interactionMode: 'foreground',
+      defaultNodeDelayMs: 2000,
+    },
+    variables: {},
+    nodes: [],
+    edges: [],
+  },
+  layout: { nodes: {}, groups: [], viewport: null },
 })
 
 const largeWorkflowFocusNodeCount = 12
@@ -28,8 +41,8 @@ interface PendingFitRequest {
   duration: number
 }
 
-export function useWorkflowDocument() {
-  const [sourceDocument, setSourceDocument] = useState<WorkflowDocument>(createEmptyDocument)
+export function useEditorScriptDocument() {
+  const [sourceDocument, setSourceDocument] = useState<EditorScriptDocument>(createEmptyDocument)
   const [nodes, setNodes, applyNodeChanges] = useNodesState<GameFlowNode>([])
   const [edges, setEdges, applyEdgeChanges] = useEdgesState<Edge>([])
   const [readOnly, setReadOnly] = useState(false)
@@ -40,11 +53,14 @@ export function useWorkflowDocument() {
   const [pendingFit, setPendingFit] = useState<PendingFitRequest | null>(null)
 
   const exportDocument = useCallback(
-    (): WorkflowDocument => toDocument(sourceDocument, nodes, edges),
-    [edges, nodes, sourceDocument],
+    (): EditorScriptDocument => toDocument(sourceDocument, nodes, edges, flow.getViewport()),
+    [edges, flow, nodes, sourceDocument],
   )
 
-  const markChanged = useCallback(() => postBridgeMessage('workflow_changed'), [])
+  const markChanged = useCallback(() => postBridgeMessage('document_changed', {
+    scriptId: sourceDocument.scriptId,
+    revision: sourceDocument.revision,
+  }), [sourceDocument.revision, sourceDocument.scriptId])
 
   const fitWorkflowView = useCallback((
     viewNodes: GameFlowNode[],
@@ -114,14 +130,23 @@ export function useWorkflowDocument() {
     return () => cancelAnimationFrame(frame)
   }, [flow, nodesInitialized, pendingFit, renderedNodes])
 
-  const importDocument = useCallback((incoming: WorkflowDocument) => {
-    const normalized = { ...incoming, groups: incoming.groups ?? [] }
+  const importDocument = useCallback((incoming: EditorScriptDocument) => {
+    const normalized = {
+      ...incoming,
+      layout: {
+        ...incoming.layout,
+        nodes: incoming.layout.nodes ?? {},
+        groups: incoming.layout.groups ?? [],
+        viewport: incoming.layout.viewport ?? null,
+      },
+    }
     const graph = fromDocument(normalized)
     setSourceDocument(normalized)
     setNodes(graph.nodes)
     setEdges(graph.edges)
-    fitWorkflowView(graph.nodes, graph.edges)
-  }, [fitWorkflowView, setEdges, setNodes])
+    if (normalized.layout.viewport) void flow.setViewport(normalized.layout.viewport)
+    else fitWorkflowView(graph.nodes, graph.edges)
+  }, [fitWorkflowView, flow, setEdges, setNodes])
 
   const addNode = useCallback((nodeType: NodeType) => {
     if (readOnly) return
@@ -139,10 +164,10 @@ export function useWorkflowDocument() {
       postBridgeMessage('editor_error', { type: 'add_node', message: `Unable to calculate node position: ${message}` })
     }
     setNodes(current => [...current, {
-      id: nextActionId(current),
+      id: nextNodeId(),
       type: 'gameNode',
       position: findAvailableNodePosition(position, current),
-      data: { nodeType, displayName: nodeLabels[nodeType], parameters: structuredClone(defaultParameters[nodeType]) },
+      data: { nodeType, displayName: nodeLabels[nodeType], enabled: true, parameters: structuredClone(defaultParameters[nodeType]) },
     }])
     markChanged()
   }, [flow, markChanged, readOnly, setNodes])
@@ -184,14 +209,13 @@ export function useWorkflowDocument() {
     const padding = 32
     const group: CanvasGroup = {
       id: `group-${crypto.randomUUID()}`,
-      name: `卡片组 ${((sourceDocument.groups ?? []).length + 1)}`,
+      name: `卡片组 ${((sourceDocument.layout.groups ?? []).length + 1)}`,
       nodeIds: memberIds,
       position: { x: bounds.x - padding, y: bounds.y - padding },
-      width: Math.max(260, bounds.width + padding * 2),
-      height: Math.max(150, bounds.height + padding * 2),
+      size: { width: Math.max(260, bounds.width + padding * 2), height: Math.max(150, bounds.height + padding * 2) },
       collapsed: true,
     }
-    setSourceDocument(current => ({ ...current, groups: [...(current.groups ?? []), group] }))
+    setSourceDocument(current => ({ ...current, layout: { ...current.layout, groups: [...(current.layout.groups ?? []), group] } }))
     setNodes(current => current.map(node => memberIds.includes(node.id)
       ? { ...node, selected: false, hidden: true }
       : node).concat({
@@ -199,18 +223,18 @@ export function useWorkflowDocument() {
         type: 'groupNode',
         position: group.position,
         zIndex: -1,
-        data: { nodeType: 'start', displayName: group.name, parameters: {}, group },
+        data: { nodeType: 'start', displayName: group.name, enabled: true, parameters: {}, group },
       }))
     markChanged()
-  }, [flow, markChanged, nodes, readOnly, setNodes, sourceDocument.groups])
+  }, [flow, markChanged, nodes, readOnly, setNodes, sourceDocument.layout.groups])
 
   const toggleGroup = useCallback((groupId: string) => {
     if (readOnly) return
-    const group = (sourceDocument.groups ?? []).find(item => item.id === groupId)
+    const group = (sourceDocument.layout.groups ?? []).find(item => item.id === groupId)
     if (!group) return
     const collapsed = !group.collapsed
     const updated = { ...group, collapsed }
-    setSourceDocument(current => ({ ...current, groups: (current.groups ?? []).map(item => item.id === groupId ? updated : item) }))
+    setSourceDocument(current => ({ ...current, layout: { ...current.layout, groups: (current.layout.groups ?? []).map(item => item.id === groupId ? updated : item) } }))
     setNodes(current => current.map(node => {
       if (node.id === groupId) return {
         ...node,
@@ -220,32 +244,35 @@ export function useWorkflowDocument() {
       return node
     }))
     markChanged()
-  }, [markChanged, readOnly, setNodes, sourceDocument.groups])
+  }, [markChanged, readOnly, setNodes, sourceDocument.layout.groups])
 
   const ungroup = useCallback((groupId: string) => {
     if (readOnly) return
-    const group = (sourceDocument.groups ?? []).find(item => item.id === groupId)
+    const group = (sourceDocument.layout.groups ?? []).find(item => item.id === groupId)
     if (!group) return
-    setSourceDocument(current => ({ ...current, groups: (current.groups ?? []).filter(item => item.id !== groupId) }))
+    setSourceDocument(current => ({ ...current, layout: { ...current.layout, groups: (current.layout.groups ?? []).filter(item => item.id !== groupId) } }))
     setNodes(current => current.filter(node => node.id !== groupId).map(node =>
       group.nodeIds.includes(node.id) ? { ...node, hidden: false, selected: false } : node))
     markChanged()
-  }, [markChanged, readOnly, setNodes, sourceDocument.groups])
+  }, [markChanged, readOnly, setNodes, sourceDocument.layout.groups])
 
   const deleteNodes = useCallback((nodeIds: string[]) => {
     if (readOnly || nodeIds.length === 0) return
     const deletedIds = new Set(nodeIds)
-    const deletedGroups = (sourceDocument.groups ?? []).filter(group => deletedIds.has(group.id) || group.nodeIds.some(id => deletedIds.has(id)))
+    const deletedGroups = (sourceDocument.layout.groups ?? []).filter(group => deletedIds.has(group.id) || group.nodeIds.some(id => deletedIds.has(id)))
     if (deletedGroups.length > 0) {
       setSourceDocument(current => ({
         ...current,
-        groups: (current.groups ?? []).filter(group => !deletedGroups.some(deleted => deleted.id === group.id)),
+        layout: {
+          ...current.layout,
+          groups: (current.layout.groups ?? []).filter(group => !deletedGroups.some(deleted => deleted.id === group.id)),
+        },
       }))
     }
     setNodes(current => current.filter(node => !deletedIds.has(node.id) && !deletedGroups.some(group => group.id === node.id)))
     setEdges(current => current.filter(edge => !deletedIds.has(edge.source) && !deletedIds.has(edge.target)))
     markChanged()
-  }, [markChanged, readOnly, setEdges, setNodes, sourceDocument.groups])
+  }, [markChanged, readOnly, setEdges, setNodes, sourceDocument.layout.groups])
 
   const deleteEdges = useCallback((edgeIds: string[]) => {
     if (readOnly || edgeIds.length === 0) return
@@ -285,6 +312,7 @@ export function useWorkflowDocument() {
   }, [edges, fitWorkflowView, markChanged, nodes, readOnly, setNodes])
 
   return {
+    scriptId: sourceDocument.scriptId,
     nodes, edges, readOnly, setNodes, setReadOnly, exportDocument, importDocument, addNode,
     updateNodeData, updateExecutionStatus, clearExecutionState, selectNodes, selectAllNodes, invertNodeSelection,
     groupNodes, toggleGroup, ungroup, deleteNodes, deleteEdges, markChanged,

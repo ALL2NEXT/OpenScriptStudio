@@ -87,7 +87,7 @@ public sealed class EditorBridge(
         lock (_stateSync)
             ThrowIfDisposed();
 
-        var json = JsonSerializer.Serialize(new { type, requestId, payload }, Contracts.Workflows.ProjectJson.Options);
+        var json = JsonSerializer.Serialize(new { type, requestId, payload }, Contracts.Projects.ProjectJson.Options);
         WebView2 webView;
         lock (_stateSync)
         {
@@ -130,7 +130,7 @@ public sealed class EditorBridge(
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(timeout ?? TimeSpan.FromSeconds(10));
             var element = await source.Task.WaitAsync(timeoutCts.Token);
-            return element.Deserialize<T>(Contracts.Workflows.ProjectJson.Options) ?? throw new InvalidDataException("编辑器返回了空响应。");
+            return element.Deserialize<T>(Contracts.Projects.ProjectJson.Options) ?? throw new InvalidDataException("编辑器返回了空响应。");
         }
         finally
         {

@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 using GameFlowStudio.Contracts.Enums;
 using GameFlowStudio.Contracts.Nodes;
 using GameFlowStudio.Contracts.Results;
-using GameFlowStudio.Contracts.Workflows;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Workflow.Coordinates;
 using GameFlowStudio.Workflow.Executors;
 

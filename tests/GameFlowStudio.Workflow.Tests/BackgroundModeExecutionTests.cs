@@ -3,7 +3,7 @@ using GameFlowStudio.Contracts.Nodes;
 using GameFlowStudio.Contracts.Results;
 using GameFlowStudio.Contracts.Services;
 using GameFlowStudio.Contracts.States;
-using GameFlowStudio.Contracts.Workflows;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Workflow.Detectors;
 using GameFlowStudio.Workflow.Executors;
 
@@ -182,6 +182,7 @@ public sealed class BackgroundModeExecutionTests
             detector,
             [TargetWindow],
             ScriptInteractionMode.Background,
+            null,
             CancellationToken.None);
 
         Assert.True(result.Supported);
@@ -353,7 +354,7 @@ public sealed class BackgroundModeExecutionTests
         IReadOnlyList<nint> handles,
         ScriptInteractionMode scriptInteractionMode = ScriptInteractionMode.Background) => new()
     {
-        Workflow = new AutomationProject(),
+        RunContext = new("snapshot-test", "test", "script-test"),
         ScriptInteractionMode = scriptInteractionMode,
         WindowHandles = handles,
         WaitIfPausedAsync = _ => Task.CompletedTask,

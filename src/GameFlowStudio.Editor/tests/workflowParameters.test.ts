@@ -4,27 +4,36 @@ import {
   defaultParameters,
   fromDocument,
   nodeTypes,
+  type EditorScriptDocument,
   type NodeType,
-  type WorkflowDocument,
 } from '../src/types/workflow.ts'
 
-function nodeDocument(type: NodeType, parameters: Record<string, unknown>): WorkflowDocument {
+function nodeDocument(type: NodeType, parameters: Record<string, unknown>): EditorScriptDocument {
   return {
-    schemaVersion: '1.8',
-    project: {
-      id: 'test',
-      name: 'test',
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
+    protocolVersion: 1,
+    projectId: 'test',
+    revision: 1,
+    scriptId: 'script-test',
+    scriptName: 'test',
+    workflow: {
+      settings: {
+        windowScope: { enabled: false, matchPattern: '.*', excludePattern: '', executionMode: 'serial' },
+        interactionMode: 'foreground',
+        defaultNodeDelayMs: 0,
+      },
+      variables: {},
+      nodes: [{
+        id: 'node',
+        type,
+        data: { displayName: type, enabled: true, parameters },
+      }],
+      edges: [],
     },
-    variables: {},
-    nodes: [{
-      id: 'node',
-      type,
-      position: { x: 10, y: 20 },
-      data: { displayName: type, parameters },
-    }],
-    edges: [],
+    layout: {
+      nodes: { node: { x: 10, y: 20 } },
+      groups: [],
+      viewport: null,
+    },
   }
 }
 

@@ -1,5 +1,5 @@
 using GameFlowStudio.Contracts.Enums;
-using GameFlowStudio.Contracts.Workflows;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Contracts.Services;
 using GameFlowStudio.Contracts.States;
 
@@ -26,10 +26,11 @@ public sealed class WorkflowValidationResult
 
 public sealed class WorkflowExecutionContext
 {
-    public required AutomationProject Workflow { get; init; }
+    public required WorkflowRunContext RunContext { get; init; }
     public ScriptInteractionMode ScriptInteractionMode { get; set; } = ScriptInteractionMode.Foreground;
     public Dictionary<string, object?> Variables { get; } = new(StringComparer.Ordinal);
     public IReadOnlyList<nint> WindowHandles { get; set; } = [];
+    public IAssetResolver? Assets { get; init; }
     public required Func<CancellationToken, Task> WaitIfPausedAsync { get; init; }
     public required Action<WorkflowLogEntry> Log { get; init; }
 }
@@ -96,6 +97,7 @@ public sealed class DetectorEvaluationContext
     public ScriptInteractionMode ScriptInteractionMode { get; init; } = ScriptInteractionMode.Foreground;
     public IWindowCaptureService? WindowCapture { get; init; }
     public IImageTemplateProvider? Images { get; init; }
+    public IAssetResolver? Assets { get; init; }
     public IWindowAutomationService? Windows { get; init; }
     public IReadOnlyList<nint> WindowHandles { get; init; } = [];
 
@@ -127,12 +129,15 @@ public sealed class DetectorEvaluationContext
         return frame;
     }
 
-    public async Task<DetectorImage> LoadImageAsync(string path, CancellationToken cancellationToken)
+    public async Task<DetectorImage> LoadImageAsync(string assetId, CancellationToken cancellationToken)
     {
         if (Images is null) throw new InvalidOperationException("未注册图片模板读取服务。");
-        if (_images.TryGetValue(path, out var cached)) return cached;
-        var image = await Images.LoadAsync(path, cancellationToken).ConfigureAwait(false);
-        _images[path] = image;
+        if (Assets is null) throw new InvalidOperationException("当前执行上下文没有资源解析器。");
+        if (_images.TryGetValue(assetId, out var cached)) return cached;
+        var asset = await Assets.ResolveAsync(assetId, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"执行快照中不存在图片资源 {assetId}。");
+        var image = await Images.LoadAsync(asset.Content, asset.Format, cancellationToken).ConfigureAwait(false);
+        _images[assetId] = image;
         return image;
     }
 }

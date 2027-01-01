@@ -28,6 +28,21 @@
             Id="OpenScriptStudioExecutable"
             Source="$(PublishDir)\OpenScriptStudio.Desktop.exe"
             KeyPath="yes" />
+          <ProgId
+            Id="OpenScriptStudio.Project"
+            Description="OpenScript Studio 项目"
+            Icon="OpenScriptStudioIcon"
+            Advertise="yes">
+            <Extension
+              Id="oss"
+              ContentType="application/vnd.open-script-studio.project"
+              Advertise="yes">
+              <Verb
+                Id="open"
+                Command="Open"
+                Argument="&quot;%1&quot;" />
+            </Extension>
+          </ProgId>
         </Component>
 
         <Component

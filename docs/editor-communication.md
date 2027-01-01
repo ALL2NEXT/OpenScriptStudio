@@ -1,44 +1,73 @@
 # WPF 与 React 编辑器通信
 
-双方只通过 WebView2 JSON 消息通信：
+双方只通过 WebView2 JSON 消息通信。宿主是项目业务数据的权威来源，React Flow 只持有当前脚本文档的临时交互状态。
+
+通用信封：
 
 ```json
 { "type": "message_type", "requestId": "optional", "payload": {} }
 ```
 
-请求响应使用相同 `requestId`。C# 为每个待处理请求保存 `TaskCompletionSource<JsonElement>` 并设置十秒默认超时。编辑器发出 `editor_ready` 前，C# 发送消息会进入 FIFO 队列。无法解析的消息写入日志，不执行动态 JavaScript。
+请求响应使用相同 `requestId`。宿主在编辑器发送 `editor_ready` 前按 FIFO 缓存消息；不执行动态 JavaScript。
+
+## EditorScriptDocument
+
+```json
+{
+  "protocolVersion": 1,
+  "projectId": "project-...",
+  "revision": 12,
+  "scriptId": "script-...",
+  "scriptName": "主流程",
+  "workflow": {
+    "settings": {
+      "windowScope": {
+        "enabled": false,
+        "matchPattern": ".*",
+        "excludePattern": "",
+        "executionMode": "serial"
+      },
+      "interactionMode": "foreground",
+      "defaultNodeDelayMs": 2000
+    },
+    "variables": {},
+    "nodes": [],
+    "edges": []
+  },
+  "layout": {
+    "nodes": {},
+    "groups": [],
+    "viewport": null
+  }
+}
+```
+
+`workflow.nodes` 不包含 `position`。React Flow 节点只在编辑器适配边界内由 `workflow` 和 `layout` 组合得到，导出时重新拆分。
 
 ## React → WPF
 
-- `editor_ready`：编辑器已安装消息监听器。
-- `workflow_changed`：画布被修改，用于未保存状态。
-- `node_selected`：单选节点及其 data；无单选时 payload 为 null。
-- `context_menu_request`：请求宿主在画布右键位置打开原生 WPF 菜单，携带目标类型、目标 ID、只读状态、选中数量、节点数量与剪贴板状态。
-- `node_context_menu`：请求宿主显示节点属性窗口，并携带当前节点信息。
-- `canvas_stats_changed`：当前脚本的节点数量变化，用于更新“整理当前流程”菜单项的可用状态。
-- `workflow_exported`：最新项目快照，响应导出请求。
-- `workflow_imported`：工作流导入已通过前端校验并被接受，响应带确认的导入请求。
-- `editor_readonly_set`：编辑器已接受只读状态，响应带确认的只读切换请求。
-- `validation_requested`：保留给编辑器主动验证。
-- `coordinate_picker_requested`：保留给 React 内属性 UI。
+- `editor_ready`：监听器已安装。
+- `document_changed`：payload 为 `{ scriptId, revision }`，宿主据此更新修订号和安排自动恢复。
+- `node_selected`：payload 为 `null` 或包含 `scriptId`、`nodeId`、`nodeType`、`data` 的单选信息。
+- `node_context_menu`：请求属性窗口，包含当前 `scriptId` 和节点信息。
+- `context_menu_request`：请求原生 WPF 右键菜单。
+- `canvas_stats_changed`：当前脚本节点数量。
+- `export_script_document`：响应导出请求的新 `EditorScriptDocument`。
+- `script_document_loaded`：响应载入请求的 `{ success, error?, scriptId? }`。
+- `editor_readonly_set`：确认只读切换。
+- `editor_error`：报告前端处理错误。
+- `canvas_preset_apply`、`canvas_grid_visibility`、`canvas_reset_appearance`、`open_canvas_appearance_settings`：画布外观快捷操作。
 
 ## WPF → React
 
-- `initialize_editor`、`import_workflow`：载入完整项目。
-- `request_import_workflow`：载入完整项目并等待 `workflow_imported` 确认；录制步骤追加到当前脚本后使用此请求原子刷新画布，避免宿主模型与画布失去同步。
-- `request_workflow_export`：请求最新快照。
-- `add_node`：按 nodeType 在视口中心创建节点。
-- `update_node_data`：按 nodeId 合并名称、enabled 和 parameters。
-- `highlight_node`、`mark_node_success`、`mark_node_error`、`clear_execution_state`：执行状态。
-- `request_set_editor_readonly`：切换结构和属性数据的只读状态并等待 `editor_readonly_set` 确认；仍允许选择、缩放和平移。
-- `context_menu_action`：执行用户从原生右键菜单选择的操作，payload 为 `target`、`targetId` 与 `action`，画布菜单的 `arrange` 用于整理当前流程。
-- `canvas_action`：执行宿主发起的画布操作；当前用于顶部“脚本”菜单的 `arrange`（整理当前流程）。
-- `update_canvas_appearance`：应用全局画布外观。payload 包含当前 `background`、`grid`、受控的 `imageUrl`、C# 权威下发的内置/自定义预设、资源映射、当前选中预设，以及深色和复杂背景语义。该消息只更新背景和网格层，不修改工作流文档，也不触发 `workflow_changed`。
-- `canvas_preset_apply`、`canvas_grid_visibility`、`canvas_reset_appearance`：画布工具栏快捷入口请求宿主切换预设、切换网格显示或恢复默认；宿主立即应用并持久化后，再通过 `update_canvas_appearance` 回传权威状态。
-- `open_canvas_appearance_settings`：打开全局设置并直接定位到「画布外观」页。
+- `load_script_document`：无条件载入指定脚本文档。
+- `request_load_script_document`：原子载入并等待 `script_document_loaded` 确认；切换脚本、粘贴、录制前使用。
+- `request_export_script_document`：请求返回当前脚本文档。
+- `add_node`、`update_node_data`：修改当前编辑器脚本。
+- `highlight_node`、`mark_node_success`、`mark_node_error`：payload 包含 `scriptId` 和 `nodeId`；编辑器忽略非当前脚本的消息。
+- `clear_execution_state`：清理节点运行高亮。
+- `request_set_editor_readonly`：切换结构与属性编辑的只读状态。
+- `context_menu_action`、`canvas_action`：执行宿主菜单/画布命令。
+- `update_canvas_appearance`：应用全局画布外观。全局外观只保存在 `settings.json`，不写入项目。
 
-C# 使用 `CoreWebView2.PostWebMessageAsJson` 与 `CoreWebView2.WebMessageReceived`；React 使用 `window.chrome.webview.postMessage` 和 message 事件。协议不使用 `ExecuteScriptAsync`，也不拼接不可信脚本。
-
-## 画布外观资源
-
-画布外观保存在全局 `settings.json` 的 `canvasAppearance` 与 `canvasAppearanceCustomPresets` 字段，不写入 `.gflow`。内置预设仅在 C# 定义并由桥接下发。本地背景图片由 `CanvasBackgroundAssetStore` 验证 PNG、JPEG、WebP 的文件头、尺寸、文件大小及静态帧约束后，以随机 `assetId` 复制到应用数据目录的 `canvas-backgrounds` 子目录。WebView2 只为该目录建立 `canvas-assets.gameflow` 虚拟主机映射，不向编辑器暴露任意本地路径。清理只处理应用生成且未被当前外观或自定义预设引用的资源；图片缺失、损坏或消息无效时，背景层回退到纯色，网格配置保持独立。
+宿主在保存、运行、复制、删除脚本和切换脚本前都显式提交当前编辑器内容。旧脚本的异步消息由 `projectId + scriptId` 校验隔离。

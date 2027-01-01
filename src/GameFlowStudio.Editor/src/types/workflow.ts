@@ -1,4 +1,4 @@
-import type { Edge, Node } from '@xyflow/react'
+import type { Edge, Node, Viewport } from '@xyflow/react'
 
 export const nodeTypes = [
   'start', 'mouseClick', 'mouseMove', 'mouseDrag', 'mouseScroll', 'keyPress', 'textInput', 'wait',
@@ -7,11 +7,11 @@ export const nodeTypes = [
 ] as const
 
 export type NodeType = (typeof nodeTypes)[number]
-
 export type ExecutionStatus = 'none' | 'running' | 'success' | 'error'
 
 export interface PersistedNodeData {
   displayName: string
+  enabled: boolean
   parameters: Record<string, unknown>
 }
 
@@ -30,10 +30,8 @@ export interface CanvasGroup {
   name: string
   nodeIds: string[]
   position: { x: number; y: number }
-  width: number
-  height: number
+  size: { width: number; height: number }
   collapsed: boolean
-  externalEdges?: PersistedEdge[]
 }
 
 export interface PersistedEdge {
@@ -44,28 +42,60 @@ export interface PersistedEdge {
   targetHandle: string
 }
 
-export function nextActionId(nodes: GameFlowNode[]): string {
-  const numericIds = nodes.map(node => /^\d+$/.test(node.id) ? Number(node.id) : 0)
-  return String(Math.max(0, ...numericIds) + 1)
+export interface WindowScope {
+  enabled: boolean
+  matchPattern: string
+  excludePattern: string
+  executionMode: 'serial' | 'pseudoParallel' | 'parallel'
 }
 
-export interface ProjectMetadata {
+export interface ExecutionSettings {
+  windowScope: WindowScope
+  interactionMode: 'foreground' | 'background'
+  defaultNodeDelayMs: number
+}
+
+export interface PersistedNode {
   id: string
-  name: string
-  createdAt: string
-  updatedAt: string
+  type: NodeType
+  data: PersistedNodeData
 }
 
-export interface WorkflowDocument {
-  schemaVersion: '1.8'
-  project: ProjectMetadata
+export interface EditorWorkflow {
+  settings: ExecutionSettings
   variables: Record<string, { type: 'string' | 'number' | 'boolean'; value: unknown }>
-  nodes: Array<{ id: string; type: NodeType; position: { x: number; y: number }; data: PersistedNodeData }>
+  nodes: PersistedNode[]
   edges: PersistedEdge[]
+}
+
+export interface NodeLayout {
+  x: number
+  y: number
+  width?: number
+  height?: number
+}
+
+export interface EditorScriptLayout {
+  nodes: Record<string, NodeLayout>
   groups: CanvasGroup[]
+  viewport: Viewport | null
+}
+
+export interface EditorScriptDocument {
+  protocolVersion: 1
+  projectId: string
+  revision: number
+  scriptId: string
+  scriptName: string
+  workflow: EditorWorkflow
+  layout: EditorScriptLayout
 }
 
 export interface BridgeMessage<T = unknown> { type: string; requestId?: string; payload?: T }
+
+export function nextNodeId(): string {
+  return `node-${crypto.randomUUID()}`
+}
 
 export const nodeLabels: Record<NodeType, string> = {
   colorCondition: '色判断', imageCondition: '图判断', ocrCondition: '文本判断',
@@ -78,7 +108,7 @@ export const nodeLabels: Record<NodeType, string> = {
 
 export const defaultParameters: Record<NodeType, Record<string, unknown>> = {
   colorCondition: { coordinateMode: 'followScript', x: 0, y: 0, width: 1, height: 1, targetColor: '#FFFFFF', tolerance: 10, minMatchRatio: 1 },
-  imageCondition: { imageSearchMode: 'fixed', coordinateMode: 'followScript', imageMatchEngine: 'custom', templatePath: '', x: 0, y: 0, tolerance: 10, matchThreshold: 0.95 },
+  imageCondition: { imageSearchMode: 'fixed', coordinateMode: 'followScript', imageMatchEngine: 'custom', imageAssetId: '', x: 0, y: 0, tolerance: 10, matchThreshold: 0.95 },
   ocrCondition: { textSearchMode: 'fixed', coordinateMode: 'followScript', ocrEngine: 'gemini', x: 0, y: 0, width: 1, height: 1, targetText: '', matchThreshold: 0.8 },
   jump: { scriptId: '', actionId: '' },
   start: {}, end: {},
@@ -87,7 +117,7 @@ export const defaultParameters: Record<NodeType, Record<string, unknown>> = {
   mouseDrag: { coordinateMode: 'followScript', startX: 500, startY: 300, endX: 700, endY: 300, button: 'left', durationMs: 500 },
   mouseScroll: { coordinateMode: 'followScript', x: 500, y: 300, delta: 120 },
   keyPress: { key: 'A', durationMs: 50, repeatCount: 1, intervalMs: 100 },
-  textInput: { text: 'Hello GameFlow', intervalMs: 30 },
+  textInput: { text: 'Hello OpenScript', intervalMs: 30 },
   wait: { durationMs: 1000 },
   runProgram: { path: '', arguments: '' },
   closeProgram: { titlePattern: '.*' },
@@ -96,7 +126,7 @@ export const defaultParameters: Record<NodeType, Record<string, unknown>> = {
   setWindowResolution: { titlePattern: '.*', width: 1280, height: 720 },
 }
 
-function normalizedParameters(node: WorkflowDocument['nodes'][number]): Record<string, unknown> {
+function normalizedParameters(node: PersistedNode): Record<string, unknown> {
   return { ...defaultParameters[node.type], ...node.data.parameters }
 }
 
@@ -105,20 +135,23 @@ export interface WorkflowGraph {
   edges: Edge[]
 }
 
-export function fromDocument(document: WorkflowDocument): WorkflowGraph {
-  const groups = document.groups ?? []
-  const externalEdges = new Map(groups.flatMap(group => (group.externalEdges ?? []).map(edge => [edge.id, edge] as const)))
+export function fromDocument(document: EditorScriptDocument): WorkflowGraph {
+  const groups = document.layout.groups ?? []
   const groupByNode = new Map(groups.flatMap(group => group.nodeIds.map(nodeId => [nodeId, group] as const)))
-  const graphNodes: GameFlowNode[] = document.nodes.map(node => {
+  const graphNodes: GameFlowNode[] = document.workflow.nodes.map(node => {
     const group = groupByNode.get(node.id)
+    const position = document.layout.nodes[node.id] ?? { x: 0, y: 0 }
     return {
       id: node.id,
       type: 'gameNode',
-      position: { ...node.position },
+      position: { x: position.x, y: position.y },
+      width: position.width,
+      height: position.height,
       hidden: group?.collapsed ?? false,
       data: {
         nodeType: node.type,
         displayName: node.data.displayName,
+        enabled: node.data.enabled,
         parameters: normalizedParameters(node),
       },
     }
@@ -132,52 +165,72 @@ export function fromDocument(document: WorkflowDocument): WorkflowGraph {
     data: {
       nodeType: 'start',
       displayName: group.name,
+      enabled: true,
       parameters: {},
       group,
     },
   }))
   return {
     nodes: [...groupNodes, ...graphNodes],
-    edges: document.edges.map(edge => ({ ...(externalEdges.get(edge.id) ?? edge), type: 'smoothstep' })),
+    edges: document.workflow.edges.flatMap(edge => {
+      const sourceGroup = groupByNode.get(edge.source)
+      const targetGroup = groupByNode.get(edge.target)
+      if (sourceGroup?.collapsed && sourceGroup.id === targetGroup?.id) return []
+      return [{
+        ...edge,
+        source: sourceGroup?.collapsed ? sourceGroup.id : edge.source,
+        target: targetGroup?.collapsed ? targetGroup.id : edge.target,
+        type: 'smoothstep',
+      }]
+    }),
   }
 }
 
 export function toDocument(
-  source: WorkflowDocument,
+  source: EditorScriptDocument,
   nodes: GameFlowNode[],
   edges: Edge[],
-): WorkflowDocument {
-  const persistedEdges = edges.map(edge => ({
+  viewport?: Viewport,
+): EditorScriptDocument {
+  const groups = source.layout.groups ?? []
+  const groupById = new Map(groups.map(group => [group.id, group] as const))
+  const realEdges: PersistedEdge[] = edges.map(edge => ({
     id: edge.id,
-    source: edge.source,
+    source: resolveGroupEndpoint(edge.source, groupById, 'source'),
     sourceHandle: edge.sourceHandle ?? 'output',
-    target: edge.target,
+    target: resolveGroupEndpoint(edge.target, groupById, 'target'),
     targetHandle: edge.targetHandle ?? 'input',
   }))
-  const groups = (source.groups ?? []).map(group => ({
-    ...group,
-    externalEdges: persistedEdges.filter(edge => edge.source === group.id || edge.target === group.id),
-  }))
-  const groupById = new Map(groups.map(group => [group.id, group] as const))
-  const runtimeEdges = persistedEdges.map(edge => ({
-    ...edge,
-    source: resolveGroupEndpoint(edge.source, groupById, 'source'),
-    target: resolveGroupEndpoint(edge.target, groupById, 'target'),
-  }))
+  const realNodes = nodes.filter(node => !node.data.group)
+  const nodeLayouts: EditorScriptLayout['nodes'] = {}
+  for (const node of realNodes) {
+    nodeLayouts[node.id] = {
+      x: node.position.x,
+      y: node.position.y,
+      ...(typeof node.width === 'number' && Number.isFinite(node.width) ? { width: node.width } : {}),
+      ...(typeof node.height === 'number' && Number.isFinite(node.height) ? { height: node.height } : {}),
+    }
+  }
   return {
     ...source,
-    project: { ...source.project, updatedAt: new Date().toISOString() },
-    nodes: nodes.map(node => ({
-      id: node.id,
-      type: node.data.nodeType,
-      position: { ...node.position },
-      data: {
-        displayName: node.data.displayName,
-        parameters: { ...node.data.parameters },
-      },
-    })).filter(node => !nodes.find(item => item.id === node.id)?.data.group),
-    edges: runtimeEdges,
-    groups,
+    workflow: {
+      ...source.workflow,
+      nodes: realNodes.map(node => ({
+        id: node.id,
+        type: node.data.nodeType,
+        data: {
+          displayName: node.data.displayName,
+          enabled: node.data.enabled,
+          parameters: { ...node.data.parameters },
+        },
+      })),
+      edges: realEdges,
+    },
+    layout: {
+      nodes: nodeLayouts,
+      groups,
+      viewport: viewport ?? source.layout.viewport,
+    },
   }
 }
 

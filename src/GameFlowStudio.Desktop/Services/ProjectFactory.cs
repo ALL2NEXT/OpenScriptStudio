@@ -1,25 +1,41 @@
 using GameFlowStudio.Contracts.Nodes;
-using GameFlowStudio.Contracts.Workflows;
+using GameFlowStudio.Contracts.Projects;
+using GameFlowStudio.Storage.Projects;
 
 namespace GameFlowStudio.Desktop.Services;
 
 internal static class ProjectFactory
 {
-    public static AutomationProject CreateNew()
+    public static ProjectSession CreateSession()
     {
-        var project = new AutomationProject();
-        var script = CreateScript("主流程", "1");
+        var project = new Project { Metadata = new ProjectMetadata { Id = PersistentIds.NewProjectId() } };
+        var script = CreateScript("主流程", PersistentIds.NewScriptId());
         project.Scripts.Add(script);
-        project.SetActiveScript(script);
-        return project;
+        return new ProjectSession(project, new ProjectAssetStore(), filePath: null, revision: 1, savedRevision: 0);
     }
 
-    public static AutomationScript CreateScript(string name, string id)
+    public static Script CreateScript(string name, string? id = null)
     {
-        var script = new AutomationScript { Id = id, Name = name };
-        script.Nodes.Add(new() { Id = "1", Type = NodeTypes.Start, Position = new() { X = 120, Y = 180 }, Data = new() { DisplayName = "开始" } });
-        script.Nodes.Add(new() { Id = "2", Type = NodeTypes.End, Position = new() { X = 310, Y = 180 }, Data = new() { DisplayName = "结束" } });
-        script.Edges.Add(new() { Id = $"{script.Id}-edge-start-end", Source = script.Nodes[0].Id, Target = script.Nodes[1].Id });
+        var script = new Script { Identity = new ScriptIdentity { Id = id ?? PersistentIds.NewScriptId(), Name = name } };
+        var start = Node(NodeTypes.Start, "开始");
+        var end = Node(NodeTypes.End, "结束");
+        script.Workflow.Nodes.Add(start);
+        script.Workflow.Nodes.Add(end);
+        script.Layout.Nodes[start.Id] = new NodeLayout { X = 120, Y = 180 };
+        script.Layout.Nodes[end.Id] = new NodeLayout { X = 310, Y = 180 };
+        script.Workflow.Edges.Add(new WorkflowEdge
+        {
+            Id = PersistentIds.NewEdgeId(),
+            Source = start.Id,
+            Target = end.Id
+        });
         return script;
     }
+
+    private static WorkflowNode Node(string type, string name) => new()
+    {
+        Id = PersistentIds.NewNodeId(),
+        Type = type,
+        Data = new WorkflowNodeData { DisplayName = name, Enabled = true }
+    };
 }

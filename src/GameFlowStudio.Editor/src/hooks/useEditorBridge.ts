@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { postBridgeMessage, subscribeBridge } from '../services/bridge'
-import type { BridgeMessage, NodeDataUpdate, NodeType, WorkflowDocument } from '../types/workflow'
-import { isNodeDataUpdate, isNodeType, isWorkflowDocument, readRecord } from '../types/workflowGuards'
+import type { BridgeMessage, EditorScriptDocument, NodeDataUpdate, NodeType } from '../types/workflow'
+import { isEditorScriptDocument, isNodeDataUpdate, isNodeType, readRecord } from '../types/workflowGuards'
 
 export type EditorContextMenuTarget = 'canvas' | 'node' | 'edge' | 'group'
 export type EditorCanvasAction = 'zoomIn' | 'zoomOut' | 'resetZoom' | 'fitView' | 'arrange'
@@ -25,8 +25,9 @@ export interface EditorContextMenuCommand {
 }
 
 interface EditorBridgeHandlers {
-  exportDocument: () => WorkflowDocument
-  importDocument: (document: WorkflowDocument) => void
+  exportDocument: () => EditorScriptDocument
+  importDocument: (document: EditorScriptDocument) => void
+  currentScriptId: () => string
   addNode: (nodeType: NodeType) => void
   updateNodeData: (nodeId: string, data: NodeDataUpdate) => void
   updateExecutionStatus: (nodeId: string, status: 'running' | 'success' | 'error') => void
@@ -52,30 +53,32 @@ export function useEditorBridge(handlers: EditorBridgeHandlers): void {
 
 function routeMessage(message: BridgeMessage, handlers: EditorBridgeHandlers): void {
   switch (message.type) {
-    case 'initialize_editor': case 'import_workflow': {
-      if (!isWorkflowDocument(message.payload)) return reject(message.type, 'invalid workflow document')
-      handlers.importDocument(message.payload)
-      break
-    }
-    case 'request_import_workflow': {
-      if (!message.requestId) return reject(message.type, 'missing request id')
-      if (!isWorkflowDocument(message.payload)) {
-        postBridgeMessage('workflow_imported', { success: false, error: 'invalid workflow document' }, message.requestId)
-        return reject(message.type, 'invalid workflow document')
+    case 'load_script_document': case 'request_load_script_document': {
+      const isRequest = message.type === 'request_load_script_document'
+      if (!isEditorScriptDocument(message.payload)) {
+        if (isRequest && message.requestId)
+          postBridgeMessage('script_document_loaded', { success: false, error: 'invalid script document' }, message.requestId)
+        return reject(message.type, 'invalid script document')
       }
+      if (isRequest && !message.requestId) return reject(message.type, 'missing request id')
       try {
         handlers.importDocument(message.payload)
-        postBridgeMessage('workflow_imported', { success: true }, message.requestId)
+        if (isRequest && message.requestId)
+          postBridgeMessage('script_document_loaded', { success: true, scriptId: message.payload.scriptId }, message.requestId)
       } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error)
-        postBridgeMessage('workflow_imported', { success: false, error: detail }, message.requestId)
+        if (isRequest && message.requestId) {
+          postBridgeMessage('script_document_loaded', {
+            success: false,
+            error: error instanceof Error ? error.message : String(error),
+          }, message.requestId)
+        }
         reportError(message.type, error)
       }
       break
     }
-    case 'request_workflow_export':
+    case 'request_export_script_document':
       if (!message.requestId) return reject(message.type, 'missing request id')
-      postBridgeMessage('workflow_exported', handlers.exportDocument(), message.requestId); break
+      postBridgeMessage('export_script_document', handlers.exportDocument(), message.requestId); break
     case 'add_node': {
       const payload = readRecord(message.payload)
       if (!payload || !isNodeType(payload.nodeType)) return reject(message.type, 'invalid node type')
@@ -142,6 +145,8 @@ function routeExecutionStatus(
 ): void {
   const payload = readRecord(message.payload)
   if (!payload || !isNonEmptyString(payload.nodeId)) return reject(message.type, 'invalid node id')
+  if (isNonEmptyString(payload.scriptId) && payload.scriptId !== handlers.currentScriptId())
+    return reject(message.type, 'stale script id')
   handlers.updateExecutionStatus(payload.nodeId, status)
 }
 

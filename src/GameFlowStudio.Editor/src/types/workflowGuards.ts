@@ -1,4 +1,4 @@
-import { nodeTypes, type NodeDataUpdate, type NodeType, type WorkflowDocument } from './workflow'
+import { nodeTypes, type EditorScriptDocument, type NodeDataUpdate, type NodeType } from './workflow'
 
 const nodeTypeSet = new Set<NodeType>(nodeTypes)
 
@@ -6,66 +6,61 @@ export function isNodeType(value: unknown): value is NodeType {
   return typeof value === 'string' && nodeTypeSet.has(value as NodeType)
 }
 
-export function isWorkflowDocument(value: unknown): value is WorkflowDocument {
+export function isEditorScriptDocument(value: unknown): value is EditorScriptDocument {
   if (!isRecord(value)
-    || value.schemaVersion !== '1.8'
-    || !isProjectMetadata(value.project)
-    || !isVariables(value.variables)
-    || !Array.isArray(value.nodes)
-    || !Array.isArray(value.edges)
-    || (Object.hasOwn(value, 'groups') && !isGroups(value.groups))) return false
+    || value.protocolVersion !== 1
+    || !isNonEmptyString(value.projectId)
+    || !isNonNegativeInteger(value.revision)
+    || !isNonEmptyString(value.scriptId)
+    || !isNonEmptyString(value.scriptName)
+    || !isEditorWorkflow(value.workflow)
+    || !isEditorLayout(value.layout)) return false
 
   const nodeIds = new Set<string>()
-  for (const node of value.nodes) {
-    if (!isWorkflowNode(node) || nodeIds.has(node.id)) return false
+  for (const node of value.workflow.nodes) {
+    if (nodeIds.has(node.id)) return false
     nodeIds.add(node.id)
   }
-
   const edgeIds = new Set<string>()
-  for (const edge of value.edges) {
-    if (!isWorkflowEdge(edge)
-      || edgeIds.has(edge.id)
-      || !nodeIds.has(edge.source)
-      || !nodeIds.has(edge.target)) return false
+  for (const edge of value.workflow.edges) {
+    if (edgeIds.has(edge.id) || !nodeIds.has(edge.source) || !nodeIds.has(edge.target)) return false
     edgeIds.add(edge.id)
   }
-
+  for (const nodeId of Object.keys(value.layout.nodes)) if (!nodeIds.has(nodeId)) return false
+  for (const group of value.layout.groups) {
+    if (!group.nodeIds.every(nodeId => nodeIds.has(nodeId))) return false
+  }
   return true
-}
-
-function isGroups(value: unknown): boolean {
-  if (!Array.isArray(value)) return false
-  return value.every(group => isRecord(group)
-    && isNonEmptyString(group.id)
-    && typeof group.name === 'string'
-    && Array.isArray(group.nodeIds)
-    && group.nodeIds.every(isNonEmptyString)
-    && isRecord(group.position)
-    && isFiniteNumber(group.position.x)
-    && isFiniteNumber(group.position.y)
-    && isFiniteNumber(group.width)
-    && isFiniteNumber(group.height)
-    && typeof group.collapsed === 'boolean'
-    && (!Object.hasOwn(group, 'externalEdges') || (Array.isArray(group.externalEdges) && group.externalEdges.every(isWorkflowEdge))))
 }
 
 export function isNodeDataUpdate(value: unknown): value is NodeDataUpdate {
   if (!isRecord(value)) return false
   if ('displayName' in value && typeof value.displayName !== 'string') return false
+  if ('enabled' in value && typeof value.enabled !== 'boolean') return false
   if ('parameters' in value && !isRecord(value.parameters)) return false
-  return Object.keys(value).every(key => key === 'displayName' || key === 'parameters')
+  return Object.keys(value).every(key => key === 'displayName' || key === 'enabled' || key === 'parameters')
 }
 
 export function readRecord(value: unknown): Record<string, unknown> | null {
   return isRecord(value) ? value : null
 }
 
-function isProjectMetadata(value: unknown): boolean {
-  return isRecord(value)
-    && isNonEmptyString(value.id)
-    && typeof value.name === 'string'
-    && isNonEmptyString(value.createdAt)
-    && isNonEmptyString(value.updatedAt)
+function isEditorWorkflow(value: unknown): value is EditorScriptDocument['workflow'] {
+  if (!isRecord(value) || !isExecutionSettings(value.settings) || !isVariables(value.variables)
+    || !Array.isArray(value.nodes) || !Array.isArray(value.edges)) return false
+  if (!value.nodes.every(isPersistedNode) || !value.edges.every(isWorkflowEdge)) return false
+  return true
+}
+
+function isExecutionSettings(value: unknown): boolean {
+  if (!isRecord(value) || !isRecord(value.windowScope)) return false
+  const scope = value.windowScope
+  return typeof scope.enabled === 'boolean'
+    && typeof scope.matchPattern === 'string'
+    && typeof scope.excludePattern === 'string'
+    && (scope.executionMode === 'serial' || scope.executionMode === 'pseudoParallel' || scope.executionMode === 'parallel')
+    && (value.interactionMode === 'foreground' || value.interactionMode === 'background')
+    && isNonNegativeInteger(value.defaultNodeDelayMs)
 }
 
 function isVariables(value: unknown): boolean {
@@ -76,25 +71,56 @@ function isVariables(value: unknown): boolean {
     && Object.hasOwn(variable, 'value'))
 }
 
-function isWorkflowNode(value: unknown): value is WorkflowDocument['nodes'][number] {
+function isPersistedNode(value: unknown): boolean {
   return isRecord(value)
     && isNonEmptyString(value.id)
     && isNodeType(value.type)
-    && isRecord(value.position)
-    && isFiniteNumber(value.position.x)
-    && isFiniteNumber(value.position.y)
     && isRecord(value.data)
     && typeof value.data.displayName === 'string'
+    && typeof value.data.enabled === 'boolean'
     && isRecord(value.data.parameters)
+    && !Object.hasOwn(value, 'position')
 }
 
-function isWorkflowEdge(value: unknown): value is WorkflowDocument['edges'][number] {
+function isWorkflowEdge(value: unknown): boolean {
   return isRecord(value)
     && isNonEmptyString(value.id)
     && isNonEmptyString(value.source)
     && isNonEmptyString(value.sourceHandle)
     && isNonEmptyString(value.target)
     && isNonEmptyString(value.targetHandle)
+}
+
+function isEditorLayout(value: unknown): value is EditorScriptDocument['layout'] {
+  if (!isRecord(value) || !isRecord(value.nodes) || !Array.isArray(value.groups)) return false
+  if (value.viewport !== null && value.viewport !== undefined
+    && (!isRecord(value.viewport)
+      || !isFiniteNumber(value.viewport.x)
+      || !isFiniteNumber(value.viewport.y)
+      || !isFiniteNumber(value.viewport.zoom)
+      || value.viewport.zoom <= 0)) return false
+  for (const layout of Object.values(value.nodes)) {
+    if (!isRecord(layout) || !isFiniteNumber(layout.x) || !isFiniteNumber(layout.y)) return false
+    if ('width' in layout && layout.width !== undefined && !isFiniteNumber(layout.width)) return false
+    if ('height' in layout && layout.height !== undefined && !isFiniteNumber(layout.height)) return false
+  }
+  return value.groups.every(isCanvasGroup)
+}
+
+function isCanvasGroup(value: unknown): boolean {
+  return isRecord(value)
+    && isNonEmptyString(value.id)
+    && typeof value.name === 'string'
+    && Array.isArray(value.nodeIds)
+    && value.nodeIds.every(isNonEmptyString)
+    && isRecord(value.position)
+    && isFiniteNumber(value.position.x)
+    && isFiniteNumber(value.position.y)
+    && isRecord(value.size)
+    && isFiniteNumber(value.size.width)
+    && isFiniteNumber(value.size.height)
+    && typeof value.collapsed === 'boolean'
+    && !Object.hasOwn(value, 'externalEdges')
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -107,4 +133,8 @@ function isNonEmptyString(value: unknown): value is string {
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0
 }

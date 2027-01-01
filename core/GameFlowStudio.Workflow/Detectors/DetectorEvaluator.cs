@@ -16,6 +16,7 @@ public sealed class DetectorEvaluator(
         DetectorDefinition detector,
         IReadOnlyList<nint> windowHandles,
         ScriptInteractionMode scriptInteractionMode,
+        IAssetResolver? assets,
         CancellationToken cancellationToken)
     {
         var context = new DetectorEvaluationContext
@@ -23,6 +24,7 @@ public sealed class DetectorEvaluator(
             Capture = capture,
             WindowCapture = windowCapture,
             Images = images,
+            Assets = assets,
             Windows = windows,
             WindowHandles = windowHandles,
             ScriptInteractionMode = scriptInteractionMode

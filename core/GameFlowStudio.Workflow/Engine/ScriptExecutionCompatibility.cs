@@ -1,5 +1,5 @@
 using GameFlowStudio.Contracts.Enums;
-using GameFlowStudio.Contracts.Workflows;
+using GameFlowStudio.Contracts.Projects;
 
 namespace GameFlowStudio.Workflow.Engine;
 
@@ -17,43 +17,45 @@ internal static class ScriptExecutionCompatibility
         };
 
     public static bool TryValidateJump(
-        AutomationScript source,
-        AutomationScript target,
+        ExecutionScript source,
+        ExecutionScript target,
         out string error)
     {
-        if (source.WindowScope is null || target.WindowScope is null)
+        var sourceSettings = source.Settings;
+        var targetSettings = target.Settings;
+        if (sourceSettings.WindowScope is null || targetSettings.WindowScope is null)
         {
             error = "来源脚本或目标脚本的窗口作用域为空。";
             return false;
         }
 
-        if (source.InteractionMode != target.InteractionMode)
+        if (sourceSettings.InteractionMode != targetSettings.InteractionMode)
         {
             error = "来源脚本与目标脚本的前台/后台模式不同。";
             return false;
         }
 
-        if (source.WindowScope.ExecutionMode != target.WindowScope.ExecutionMode)
+        if (sourceSettings.WindowScope.ExecutionMode != targetSettings.WindowScope.ExecutionMode)
         {
             error = "来源脚本与目标脚本的操作流程不同。";
             return false;
         }
 
-        if (source.WindowScope.Enabled != target.WindowScope.Enabled)
+        if (sourceSettings.WindowScope.Enabled != targetSettings.WindowScope.Enabled)
         {
             error = "来源脚本与目标脚本的窗口作用域启用状态不同。";
             return false;
         }
 
-        if (!source.WindowScope.Enabled)
+        if (!sourceSettings.WindowScope.Enabled)
         {
             error = string.Empty;
             return true;
         }
 
         if (!string.Equals(
-                NormalizeMatchPattern(source.WindowScope.MatchPattern),
-                NormalizeMatchPattern(target.WindowScope.MatchPattern),
+                NormalizeMatchPattern(sourceSettings.WindowScope.MatchPattern),
+                NormalizeMatchPattern(targetSettings.WindowScope.MatchPattern),
                 StringComparison.Ordinal))
         {
             error = "来源脚本与目标脚本的窗口匹配正则不同。";
@@ -61,8 +63,8 @@ internal static class ScriptExecutionCompatibility
         }
 
         if (!string.Equals(
-                NormalizeExcludePattern(source.WindowScope.ExcludePattern),
-                NormalizeExcludePattern(target.WindowScope.ExcludePattern),
+                NormalizeExcludePattern(sourceSettings.WindowScope.ExcludePattern),
+                NormalizeExcludePattern(targetSettings.WindowScope.ExcludePattern),
                 StringComparison.Ordinal))
         {
             error = "来源脚本与目标脚本的窗口排除正则不同。";

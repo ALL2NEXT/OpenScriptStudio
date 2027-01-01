@@ -269,7 +269,7 @@ test('装饰层不拦截交互且快捷菜单不触发工作流变更', () => {
   const app = readFileSync(resolve('src', 'App.tsx'), 'utf8')
 
   assert.doesNotMatch(background, /useViewport|useReactFlow|onPointer|onMouse|onClick/)
-  assert.doesNotMatch(menu, /workflow_changed|markChanged|workflow_changed/)
+  assert.doesNotMatch(menu, /document_changed|markChanged|document_changed/)
   assert.match(css, /\.canvas-background-layer,[\s\S]*?pointer-events:\s*none;/)
   assert.match(css, /\.canvas-background-layer\s*\{[\s\S]*?position:\s*absolute;[\s\S]*?inset:\s*0;/)
   assert.match(css, /\.canvas-appearance-complex \.react-flow__edge-path/)

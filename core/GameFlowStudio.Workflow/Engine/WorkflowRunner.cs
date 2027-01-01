@@ -8,7 +8,7 @@ using GameFlowStudio.Contracts.Nodes;
 using GameFlowStudio.Contracts.Results;
 using GameFlowStudio.Contracts.Recording;
 using GameFlowStudio.Contracts.Services;
-using GameFlowStudio.Contracts.Workflows;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Workflow.Executors;
 using GameFlowStudio.Workflow.Synchronization;
 using Microsoft.Extensions.Logging;
@@ -20,7 +20,6 @@ public sealed class WorkflowRunner : IWorkflowRunner
 {
     private const int WindowSwitchDelayMilliseconds = 1000;
     private readonly Dictionary<string, INodeExecutor> _executors;
-    private readonly IWorkflowValidator _validator;
     private readonly ILogger<WorkflowRunner> _logger;
     private readonly IWindowScopeService? _windowScopes;
     private readonly IWindowAutomationService? _windows;
@@ -32,31 +31,29 @@ public sealed class WorkflowRunner : IWorkflowRunner
     private long _nextRunGeneration;
     private int _stateValue = (int)WorkflowExecutionState.Idle;
     private bool _isPublishingStateChanges;
-    private int _defaultNodeDelayMs;
-
-    public WorkflowRunner(IEnumerable<INodeExecutor> executors, IWorkflowValidator validator, ILogger<WorkflowRunner> logger, IWindowScopeService? windowScopes = null, IWindowAutomationService? windows = null)
+    public WorkflowRunner(IEnumerable<INodeExecutor> executors, ILogger<WorkflowRunner> logger, IWindowScopeService? windowScopes = null, IWindowAutomationService? windows = null)
     {
         _executors = executors.ToDictionary(e => e.NodeType, StringComparer.Ordinal);
-        _validator = validator;
         _logger = logger;
         _windowScopes = windowScopes;
         _windows = windows;
     }
 
     public WorkflowExecutionState State => (WorkflowExecutionState)Volatile.Read(ref _stateValue);
-    public int DefaultNodeDelayMs { get => _defaultNodeDelayMs; set => _defaultNodeDelayMs = Math.Max(0, value); }
     public int MaxExecutedNodes { get; set; } = 10_000;
     public event EventHandler<NodeExecutionEventArgs>? NodeStarted;
     public event EventHandler<NodeExecutionEventArgs>? NodeCompleted;
     public event EventHandler<NodeExecutionEventArgs>? NodeFailed;
     public event EventHandler<WorkflowStateChangedEventArgs>? StateChanged;
 
-    public async Task RunAsync(AutomationProject workflow, CancellationToken cancellationToken)
+    public async Task RunAsync(WorkflowExecutionPlan plan, WorkflowRunContext context, CancellationToken cancellationToken)
     {
-        var run = await PrepareExecutionAsync(workflow, cancellationToken).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(context);
+        var run = await PrepareExecutionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await ExecuteGraphAsync(workflow, run.Token).ConfigureAwait(false);
+            await ExecuteGraphAsync(plan, context, run.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (run.Token.IsCancellationRequested)
         {
@@ -73,35 +70,23 @@ public sealed class WorkflowRunner : IWorkflowRunner
         await CompleteExecutionAsync(run, WorkflowExecutionState.Completed).ConfigureAwait(false);
     }
 
-    private async Task<RunLease> PrepareExecutionAsync(AutomationProject workflow, CancellationToken cancellationToken)
+    private async Task<RunLease> PrepareExecutionAsync(CancellationToken cancellationToken)
     {
         RunLease? run = null;
-        WorkflowValidationException? validationException = null;
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             EnsureNotRunning();
-            var validation = _validator.Validate(workflow);
-            if (!validation.IsValid)
-            {
-                validationException = new WorkflowValidationException(
-                    string.Join(Environment.NewLine, validation.Errors.Select(error => error.Message)));
-                QueueStateChangeLocked(WorkflowExecutionState.Failed);
-            }
-            else
-            {
-                run = new RunLease(
-                    ++_nextRunGeneration,
-                    CancellationTokenSource.CreateLinkedTokenSource(cancellationToken));
-                _activeRun = run;
-                _pauseGate.Set();
-                QueueStateChangeLocked(WorkflowExecutionState.Running);
-            }
+            run = new RunLease(
+                ++_nextRunGeneration,
+                CancellationTokenSource.CreateLinkedTokenSource(cancellationToken));
+            _activeRun = run;
+            _pauseGate.Set();
+            QueueStateChangeLocked(WorkflowExecutionState.Running);
         }
         finally { _lifecycleGate.Release(); }
 
         DrainStateChanges();
-        if (validationException is not null) throw validationException;
         return run!;
     }
 
@@ -135,25 +120,24 @@ public sealed class WorkflowRunner : IWorkflowRunner
         DrainStateChanges();
     }
 
-    private async Task ExecuteGraphAsync(AutomationProject workflow, CancellationToken token)
+    private async Task ExecuteGraphAsync(WorkflowExecutionPlan plan, WorkflowRunContext runContext, CancellationToken token)
     {
-        var initialScript = ResolveInitialScript(workflow);
-        var plan = new WorkflowExecutionPlan(workflow, initialScript);
+        var initialScript = plan.InitialGraph.Script;
         if (!ScriptExecutionCompatibility.IsOperationFlowValid(
-                initialScript.InteractionMode,
-                initialScript.WindowScope.ExecutionMode))
+                initialScript.Settings.InteractionMode,
+                initialScript.Settings.WindowScope.ExecutionMode))
             throw new InvalidOperationException(
-                $"入口脚本的运行方式与操作流程不匹配：{initialScript.InteractionMode} / " +
-                $"{initialScript.WindowScope.ExecutionMode}。");
-        var handles = ResolveWindowHandles(initialScript.WindowScope);
+                $"入口脚本的运行方式与操作流程不匹配：{initialScript.Settings.InteractionMode} / " +
+                $"{initialScript.Settings.WindowScope.ExecutionMode}。");
+        var handles = ResolveWindowHandles(initialScript.Settings.WindowScope);
         var budget = new ExecutionBudget();
         if (handles is null)
         {
-            await ExecuteGraphForWindowAsync(workflow, plan, null, budget, token).ConfigureAwait(false);
+            await ExecuteGraphForWindowAsync(runContext, plan, null, budget, token).ConfigureAwait(false);
             return;
         }
 
-        switch (initialScript.WindowScope.ExecutionMode)
+        switch (initialScript.Settings.WindowScope.ExecutionMode)
         {
             case WindowExecutionMode.Serial:
                 for (var index = 0; index < handles.Count; index++)
@@ -162,41 +146,41 @@ public sealed class WorkflowRunner : IWorkflowRunner
                         await WaitBetweenWindowsAsync(token).ConfigureAwait(false);
 
                     var handle = handles[index];
-                    await ExecuteGraphForWindowAsync(workflow, plan, [handle], budget, token).ConfigureAwait(false);
+                    await ExecuteGraphForWindowAsync(runContext, plan, [handle], budget, token).ConfigureAwait(false);
                 }
                 return;
             case WindowExecutionMode.PseudoParallel:
-                await ExecuteGraphPseudoParallelAsync(workflow, plan, handles, budget, token).ConfigureAwait(false);
+                await ExecuteGraphPseudoParallelAsync(runContext, plan, handles, budget, token).ConfigureAwait(false);
                 return;
             case WindowExecutionMode.Parallel:
-                await ExecuteGraphInParallelAsync(workflow, plan, handles, budget, token).ConfigureAwait(false);
+                await ExecuteGraphInParallelAsync(runContext, plan, handles, budget, token).ConfigureAwait(false);
                 return;
             default:
-                throw new InvalidOperationException($"不支持的窗口执行方式：{initialScript.WindowScope.ExecutionMode}。");
+                throw new InvalidOperationException($"不支持的窗口执行方式：{initialScript.Settings.WindowScope.ExecutionMode}。");
         }
     }
 
     private async Task ExecuteGraphForWindowAsync(
-        AutomationProject workflow,
+        WorkflowRunContext runContext,
         WorkflowExecutionPlan plan,
         IReadOnlyList<nint>? windowHandles,
         ExecutionBudget budget,
         CancellationToken token,
         ParallelGlobalNodeCoordinator? globalNodes = null)
     {
-        var track = CreateWindowTrack(workflow, plan.InitialGraph, windowHandles, globalNodes);
-        while (!await ExecuteTrackStepAsync(workflow, plan, track, budget, token).ConfigureAwait(false)) { }
+        var track = CreateWindowTrack(runContext, plan.InitialGraph, windowHandles, globalNodes);
+        while (!await ExecuteTrackStepAsync(runContext, plan, track, budget, token).ConfigureAwait(false)) { }
     }
 
     private async Task ExecuteGraphPseudoParallelAsync(
-        AutomationProject workflow,
+        WorkflowRunContext runContext,
         WorkflowExecutionPlan plan,
         IReadOnlyList<nint> handles,
         ExecutionBudget budget,
         CancellationToken token)
     {
         var tracks = handles
-            .Select(handle => CreateWindowTrack(workflow, plan.InitialGraph, [handle]))
+            .Select(handle => CreateWindowTrack(runContext, plan.InitialGraph, [handle]))
             .ToList();
         nint? lastWindowHandle = null;
         while (tracks.Count > 0)
@@ -211,7 +195,7 @@ public sealed class WorkflowRunner : IWorkflowRunner
                     lastWindowHandle = windowHandle;
                 }
 
-                if (await ExecuteTrackStepAsync(workflow, plan, track, budget, token).ConfigureAwait(false))
+                if (await ExecuteTrackStepAsync(runContext, plan, track, budget, token).ConfigureAwait(false))
                 {
                     tracks.RemoveAt(index);
                     continue;
@@ -222,7 +206,7 @@ public sealed class WorkflowRunner : IWorkflowRunner
     }
 
     private async Task ExecuteGraphInParallelAsync(
-        AutomationProject workflow,
+        WorkflowRunContext runContext,
         WorkflowExecutionPlan plan,
         IReadOnlyList<nint> handles,
         ExecutionBudget budget,
@@ -238,7 +222,7 @@ public sealed class WorkflowRunner : IWorkflowRunner
                     try
                     {
                         await ExecuteGraphForWindowAsync(
-                            workflow,
+                            runContext,
                             plan,
                             [handle],
                             budget,
@@ -271,7 +255,7 @@ public sealed class WorkflowRunner : IWorkflowRunner
     }
 
     private async Task<bool> ExecuteTrackStepAsync(
-        AutomationProject workflow,
+        WorkflowRunContext runContext,
         WorkflowExecutionPlan plan,
         WindowExecutionTrack track,
         ExecutionBudget budget,
@@ -279,16 +263,21 @@ public sealed class WorkflowRunner : IWorkflowRunner
     {
         token.ThrowIfCancellationRequested();
         await _pauseGate.WaitAsync(token).ConfigureAwait(false);
+        var current = track.Current;
+        if (current.Type != Contracts.Nodes.NodeTypes.End && !current.Data.Enabled)
+        {
+            track.Current = track.Graph.ResolveNext(current, "output");
+            return false;
+        }
         EnsureExecutionLimit(budget.Take());
 
-        var current = track.Current;
         var result = track.GlobalNodes is not null && ParallelGlobalNodeCoordinator.IsCoordinated(current.Type)
             ? await track.GlobalNodes.ExecuteAsync(
                 track.Graph.Script.Id,
                 current,
                 track.NextGlobalNodeOccurrence(track.Graph.Script.Id, current.Id),
-                () => ExecuteNodeAsync(workflow, track.Graph.Script, current, track.Context, token)).ConfigureAwait(false)
-            : await ExecuteNodeAsync(workflow, track.Graph.Script, current, track.Context, token).ConfigureAwait(false);
+                () => ExecuteNodeAsync(runContext, track.Graph.Script, current, track.Context, token)).ConfigureAwait(false)
+            : await ExecuteNodeAsync(runContext, track.Graph.Script, current, track.Context, token).ConfigureAwait(false);
         if (current.Type == Contracts.Nodes.NodeTypes.End) return true;
 
         ScriptExecutionGraph nextGraph;
@@ -297,14 +286,14 @@ public sealed class WorkflowRunner : IWorkflowRunner
         {
             (nextGraph, next) = plan.ResolveJump(result.JumpTarget);
             EnsureJumpCompatible(track, nextGraph.Script);
-            await WaitBetweenNodesAsync(workflow, track.Graph.Script, current, next, track.Context, token).ConfigureAwait(false);
+            await WaitBetweenNodesAsync(runContext, track.Graph.Script, current, next, track.Context, token).ConfigureAwait(false);
             ActivateScript(nextGraph.Script, track.Context, CurrentWindowScope(track.Context));
         }
         else
         {
             nextGraph = track.Graph;
             next = nextGraph.ResolveNext(current, result.NextHandle);
-            await WaitBetweenNodesAsync(workflow, nextGraph.Script, current, next, track.Context, token).ConfigureAwait(false);
+            await WaitBetweenNodesAsync(runContext, nextGraph.Script, current, next, track.Context, token).ConfigureAwait(false);
         }
 
         track.Graph = nextGraph;
@@ -313,11 +302,11 @@ public sealed class WorkflowRunner : IWorkflowRunner
     }
 
     private WindowExecutionTrack CreateWindowTrack(
-        AutomationProject workflow,
+        WorkflowRunContext runContext,
         ScriptExecutionGraph graph,
         IReadOnlyList<nint>? windowHandles,
         ParallelGlobalNodeCoordinator? globalNodes = null) =>
-        new(graph, graph.StartNode, CreateContext(workflow, graph.Script, windowHandles), globalNodes);
+        new(graph, graph.StartNode, CreateContext(runContext, graph.Script, windowHandles), globalNodes);
 
     private IReadOnlyList<nint>? ResolveWindowHandles(ScriptWindowScope? scope)
     {
@@ -330,13 +319,14 @@ public sealed class WorkflowRunner : IWorkflowRunner
         return handles;
     }
 
-    private void EnsureJumpCompatible(WindowExecutionTrack track, AutomationScript target)
+    private void EnsureJumpCompatible(WindowExecutionTrack track, ExecutionScript target)
     {
         if (!ScriptExecutionCompatibility.TryValidateJump(track.Graph.Script, target, out var compatibilityError))
             throw new InvalidOperationException(
                 $"不能从脚本 {track.Graph.Script.Id} 跳转到脚本 {target.Id}：{compatibilityError}");
 
-        if (!target.WindowScope.Enabled)
+        var targetScope = target.Settings.WindowScope;
+        if (!targetScope.Enabled)
         {
             if (track.Context.WindowHandles.Count != 0)
                 throw new InvalidOperationException(
@@ -354,8 +344,8 @@ public sealed class WorkflowRunner : IWorkflowRunner
 
         var currentHandle = track.Context.WindowHandles[0];
         var matchingHandles = _windowScopes.ResolveWindowHandles(
-            ScriptExecutionCompatibility.NormalizeMatchPattern(target.WindowScope.MatchPattern),
-            ScriptExecutionCompatibility.NormalizeExcludePattern(target.WindowScope.ExcludePattern));
+            ScriptExecutionCompatibility.NormalizeMatchPattern(targetScope.MatchPattern),
+            ScriptExecutionCompatibility.NormalizeExcludePattern(targetScope.ExcludePattern));
         if (!matchingHandles.Contains(currentHandle))
             throw new InvalidOperationException(
                 $"不能从脚本 {track.Graph.Script.Id} 跳转到脚本 {target.Id}：" +
@@ -413,36 +403,17 @@ public sealed class WorkflowRunner : IWorkflowRunner
         public int Take() => Interlocked.Increment(ref _executed);
     }
 
-    private static AutomationScript ResolveInitialScript(AutomationProject workflow)
-    {
-        if (workflow.ActiveScriptId is not null)
-            return workflow.Scripts.First(script => script.Id == workflow.ActiveScriptId);
-
-        return workflow.Scripts.FirstOrDefault(script => ReferenceEquals(script.Nodes, workflow.Nodes))
-            ?? new AutomationScript
-            {
-                Id = "runtime",
-                Name = workflow.Project.Name,
-                Variables = workflow.Variables,
-                Nodes = workflow.Nodes,
-                Edges = workflow.Edges,
-                WindowScope = workflow.WindowScope ?? new(),
-                DefaultNodeDelayMs = workflow.DefaultNodeDelayMs ?? 0,
-                InteractionMode = workflow.InteractionMode
-            };
-    }
-
-    private void ActivateScript(AutomationScript script, WorkflowExecutionContext context, IReadOnlyList<nint>? windowHandles = null)
+    private void ActivateScript(ExecutionScript script, WorkflowExecutionContext context, IReadOnlyList<nint>? windowHandles = null)
     {
         context.Variables.Clear();
         foreach (var variable in script.Variables)
             context.Variables[variable.Key] = ConvertElement(variable.Value.Value);
-        context.ScriptInteractionMode = script.InteractionMode;
+        context.ScriptInteractionMode = script.Settings.InteractionMode;
         context.WindowHandles = [];
-        InitializeWindowScope(script.WindowScope, context, windowHandles);
+        InitializeWindowScope(script.Settings.WindowScope, context, windowHandles);
     }
 
-    private async Task<NodeExecutionResult> ExecuteNodeAsync(AutomationProject workflow, AutomationScript script, WorkflowNode node, WorkflowExecutionContext context, CancellationToken token)
+    private async Task<NodeExecutionResult> ExecuteNodeAsync(WorkflowRunContext runContext, ExecutionScript script, WorkflowNode node, WorkflowExecutionContext context, CancellationToken token)
     {
         var timer = Stopwatch.StartNew();
         var startedWindow = GetCurrentWindowInfo(context);
@@ -455,7 +426,7 @@ public sealed class WorkflowRunner : IWorkflowRunner
             if (!result.Success) throw new InvalidOperationException(result.ErrorMessage ?? "节点执行失败。");
             var completedWindow = GetCurrentWindowInfo(context);
             Raise(NodeCompleted, new(node, timer.ElapsedMilliseconds, windowHandle: completedWindow?.Handle, windowTitle: completedWindow?.Title, scriptId: script.Id));
-            context.Log(Log(workflow, node, WorkflowLogLevel.Information, "节点执行成功。", timer.ElapsedMilliseconds));
+            context.Log(Log(runContext, node, WorkflowLogLevel.Information, "节点执行成功。", timer.ElapsedMilliseconds));
             return result;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -463,7 +434,7 @@ public sealed class WorkflowRunner : IWorkflowRunner
             timer.Stop();
             var failedWindow = GetCurrentWindowInfo(context);
             Raise(NodeFailed, new(node, timer.ElapsedMilliseconds, ex.Message, failedWindow?.Handle, failedWindow?.Title, script.Id));
-            context.Log(Log(workflow, node, WorkflowLogLevel.Error, ex.Message, timer.ElapsedMilliseconds, ex));
+            context.Log(Log(runContext, node, WorkflowLogLevel.Error, ex.Message, timer.ElapsedMilliseconds, ex));
             throw;
         }
     }
@@ -525,16 +496,13 @@ public sealed class WorkflowRunner : IWorkflowRunner
         if (executed > MaxExecutedNodes) throw new InvalidOperationException($"执行节点数超过安全上限 {MaxExecutedNodes}。");
     }
 
-    private Task WaitBetweenNodesAsync(AutomationProject workflow, AutomationScript script, WorkflowNode current, WorkflowNode next, WorkflowExecutionContext context, CancellationToken token) =>
-        WaitBetweenNodesAsync(GetDefaultNodeDelay(workflow, script), current, next, context, token);
+    private Task WaitBetweenNodesAsync(WorkflowRunContext runContext, ExecutionScript script, WorkflowNode current, WorkflowNode next, WorkflowExecutionContext context, CancellationToken token) =>
+        WaitBetweenNodesAsync(script.Settings.DefaultNodeDelayMs, current, next, context, token);
 
     private static Task WaitBetweenNodesAsync(int delay, WorkflowNode current, WorkflowNode next, WorkflowExecutionContext context, CancellationToken token) =>
         ShouldApplyDefaultDelay(delay, current, next)
             ? PausableDelay.WaitAsync(delay, context.WaitIfPausedAsync, token)
             : Task.CompletedTask;
-
-    private int GetDefaultNodeDelay(AutomationProject workflow, AutomationScript script) =>
-        script.Id == "runtime" ? workflow.DefaultNodeDelayMs ?? DefaultNodeDelayMs : script.DefaultNodeDelayMs;
 
     private Task WaitBetweenWindowsAsync(CancellationToken token) =>
         PausableDelay.WaitAsync(WindowSwitchDelayMilliseconds, _pauseGate.WaitAsync, token);
@@ -628,18 +596,19 @@ public sealed class WorkflowRunner : IWorkflowRunner
         }
     }
 
-    private WorkflowExecutionContext CreateContext(AutomationProject workflow, AutomationScript script, IReadOnlyList<nint>? windowHandles = null)
+    private WorkflowExecutionContext CreateContext(WorkflowRunContext runContext, ExecutionScript script, IReadOnlyList<nint>? windowHandles = null)
     {
         var context = new WorkflowExecutionContext
         {
-            Workflow = workflow,
-            ScriptInteractionMode = script.InteractionMode,
+            RunContext = runContext,
+            Assets = runContext.Assets,
+            ScriptInteractionMode = script.Settings.InteractionMode,
             WaitIfPausedAsync = token => _pauseGate.WaitAsync(token),
             Log = WriteLogEntry
         };
         foreach (var variable in script.Variables)
             context.Variables[variable.Key] = ConvertElement(variable.Value.Value);
-        InitializeWindowScope(script.WindowScope, context, windowHandles);
+        InitializeWindowScope(script.Settings.WindowScope, context, windowHandles);
         return context;
     }
 
@@ -658,8 +627,8 @@ public sealed class WorkflowRunner : IWorkflowRunner
         JsonValueKind.True => true, JsonValueKind.False => false, JsonValueKind.Null => null, _ => element.Clone()
     };
 
-    private static WorkflowLogEntry Log(AutomationProject workflow, WorkflowNode node, WorkflowLogLevel level, string message, long? elapsed = null, Exception? exception = null) =>
-        new(DateTimeOffset.Now, level, workflow.Project.Id, node.Id, node.Data.DisplayName, message, exception?.ToString(), elapsed);
+    private static WorkflowLogEntry Log(WorkflowRunContext runContext, WorkflowNode node, WorkflowLogLevel level, string message, long? elapsed = null, Exception? exception = null) =>
+        new(DateTimeOffset.Now, level, runContext.ProjectId, node.Id, node.Data.DisplayName, message, exception?.ToString(), elapsed);
 
     private static string FormatLogMessage(WorkflowLogEntry entry)
     {

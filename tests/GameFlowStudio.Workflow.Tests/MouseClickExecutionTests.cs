@@ -1,7 +1,7 @@
 using GameFlowStudio.Contracts.Enums;
 using GameFlowStudio.Contracts.Results;
 using GameFlowStudio.Contracts.Services;
-using GameFlowStudio.Contracts.Workflows;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Workflow.Coordinates;
 using GameFlowStudio.Workflow.Executors;
 
@@ -158,7 +158,7 @@ public sealed class MouseClickExecutionTests
     private static WorkflowExecutionContext Context(
         ScriptInteractionMode scriptInteractionMode = ScriptInteractionMode.Foreground) => new()
     {
-        Workflow = new AutomationProject(),
+        RunContext = new("snapshot-test", "test", "script-test"),
         ScriptInteractionMode = scriptInteractionMode,
         WaitIfPausedAsync = _ => Task.CompletedTask,
         Log = _ => { }

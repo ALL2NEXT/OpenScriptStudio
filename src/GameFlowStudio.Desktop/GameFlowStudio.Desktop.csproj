@@ -35,7 +35,7 @@
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest"
              Condition="Exists('EditorAssets\index.html')" />
-    <Content Include="..\..\samples\basic-example.gflow" Link="samples\basic-example.gflow" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\samples\basic-example.oss" Link="samples\basic-example.oss" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="CopyRuntimeWorkerToDesktopOutput" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true' and '$(IsCrossTargetingBuild)' != 'true'">

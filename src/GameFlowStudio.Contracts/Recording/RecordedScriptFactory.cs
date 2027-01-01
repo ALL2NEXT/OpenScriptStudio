@@ -2,8 +2,8 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using GameFlowStudio.Contracts.Nodes;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Contracts.Recording;
-using GameFlowStudio.Contracts.Workflows;
 
 namespace GameFlowStudio.Contracts.Recording;
 
@@ -28,7 +28,7 @@ public static class RecordedScriptFactory
     private const double HorizontalStep = 190;
     private const double VerticalStep = 120;
 
-    public static AutomationScript Create(
+    public static Script Create(
         string name,
         string id,
         IReadOnlyList<RecordedInputAction> actions)
@@ -41,11 +41,10 @@ public static class RecordedScriptFactory
                 nameof(actions),
                 $"单次录制最多支持 {InputRecordingLimits.MaxActions} 个操作。");
 
-        var script = new AutomationScript
+        var script = new Script
         {
-            Id = id,
-            Name = name.Trim(),
-            DefaultNodeDelayMs = 0
+            Identity = new ScriptIdentity { Id = id, Name = name.Trim() },
+            Workflow = new Workflow { Settings = new WorkflowExecutionSettings { DefaultNodeDelayMs = 0 } }
         };
         AddNode(script, NodeTypes.Start, "开始", []);
 
@@ -74,11 +73,11 @@ public static class RecordedScriptFactory
         }
 
         AddNode(script, NodeTypes.End, "结束", []);
-        for (var index = 1; index < script.Nodes.Count; index++)
+        for (var index = 1; index < script.Workflow.Nodes.Count; index++)
         {
-            var source = script.Nodes[index - 1];
-            var target = script.Nodes[index];
-            script.Edges.Add(new WorkflowEdge
+            var source = script.Workflow.Nodes[index - 1];
+            var target = script.Workflow.Nodes[index];
+            script.Workflow.Edges.Add(new WorkflowEdge
             {
                 Id = $"{id}-edge-{source.Id}-{target.Id}",
                 Source = source.Id,
@@ -91,8 +90,8 @@ public static class RecordedScriptFactory
     /// <summary>
     /// 在指定结束节点前插入录制片段。返回脚本副本，不修改传入脚本。
     /// </summary>
-    public static AutomationScript Append(
-        AutomationScript source,
+    public static Script Append(
+        Script source,
         IReadOnlyList<RecordedInputAction> actions,
         RecordedScriptAppendOptions options)
     {
@@ -107,11 +106,11 @@ public static class RecordedScriptFactory
             throw new ArgumentException("窗口录制必须提供目标窗口标题。", nameof(options));
 
         var script = CloneScript(source, options);
-        var targetEnd = script.Nodes.FirstOrDefault(node =>
+        var targetEnd = script.Workflow.Nodes.FirstOrDefault(node =>
             node.Id == options.TargetEndNodeId
             && node.Type == NodeTypes.End)
             ?? throw new InvalidOperationException("找不到用于追加录制步骤的结束节点。");
-        var incoming = script.Edges
+        var incoming = script.Workflow.Edges
             .Where(edge => edge.Target == targetEnd.Id)
             .ToArray();
         if (incoming.Length == 0)
@@ -121,9 +120,8 @@ public static class RecordedScriptFactory
             ? Guid.NewGuid().ToString("N")
             : options.SessionId.Trim();
         var fragment = CreateFragment(actions, options, sessionId);
-        var nodeIds = script.Nodes.Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
-        var edgeIds = script.Edges.Select(edge => edge.Id).ToHashSet(StringComparer.Ordinal);
-        AssignFragmentIdsAndPositions(script, fragment, targetEnd, nodeIds);
+        var edgeIds = script.Workflow.Edges.Select(edge => edge.Id).ToHashSet(StringComparer.Ordinal);
+        AssignFragmentIdsAndPositions(script, fragment, targetEnd);
 
         foreach (var edge in incoming)
             edge.Target = fragment[0].Id;
@@ -132,23 +130,23 @@ public static class RecordedScriptFactory
         {
             var sourceNode = fragment[index - 1];
             var targetNode = fragment[index];
-            script.Edges.Add(new WorkflowEdge
+            script.Workflow.Edges.Add(new WorkflowEdge
             {
                 Id = NextUniqueId(edgeIds, $"recording-{sessionId}-edge-{index}"),
                 Source = sourceNode.Id,
                 Target = targetNode.Id
             });
         }
-        script.Edges.Add(new WorkflowEdge
+        script.Workflow.Edges.Add(new WorkflowEdge
         {
             Id = NextUniqueId(edgeIds, $"recording-{sessionId}-edge-end"),
             Source = fragment[^1].Id,
             Target = targetEnd.Id
         });
 
-        script.Nodes.Remove(targetEnd);
-        script.Nodes.AddRange(fragment);
-        script.Nodes.Add(targetEnd);
+        script.Workflow.Nodes.Remove(targetEnd);
+        script.Workflow.Nodes.AddRange(fragment);
+        script.Workflow.Nodes.Add(targetEnd);
         return script;
     }
 
@@ -157,7 +155,7 @@ public static class RecordedScriptFactory
         RecordedScriptAppendOptions options,
         string sessionId)
     {
-        var fragmentScript = new AutomationScript();
+        var fragmentScript = new Script();
         var scopeLabel = options.Scope == InputRecordingScope.Window
             ? $"窗口：{options.WindowTitle!.Trim()}"
             : "整个屏幕";
@@ -207,11 +205,11 @@ public static class RecordedScriptFactory
                 ("durationMs", 0),
                 (RecordingSessionParameter, sessionId),
                 (RecordingBoundaryParameter, "end")));
-        return fragmentScript.Nodes;
+        return fragmentScript.Workflow.Nodes;
     }
 
     private static void AddActionNode(
-        AutomationScript script,
+        Script script,
         RecordedInputAction action,
         string coordinateMode = "absolute",
         string? recordingSessionId = null)
@@ -290,29 +288,31 @@ public static class RecordedScriptFactory
     }
 
     private static void AddNode(
-        AutomationScript script,
+        Script script,
         string type,
         string displayName,
         Dictionary<string, JsonElement> parameters)
     {
-        var index = script.Nodes.Count;
+        var index = script.Workflow.Nodes.Count;
         var row = index / NodesPerRow;
         var column = index % NodesPerRow;
-        script.Nodes.Add(new WorkflowNode
+        var node = new WorkflowNode
         {
-            Id = (index + 1).ToString(CultureInfo.InvariantCulture),
+            Id = PersistentIds.NewNodeId(),
             Type = type,
-            Position = new NodePosition
-            {
-                X = 48 + column * HorizontalStep,
-                Y = 48 + row * VerticalStep
-            },
             Data = new WorkflowNodeData
             {
                 DisplayName = displayName,
+                Enabled = true,
                 Parameters = parameters
             }
-        });
+        };
+        script.Workflow.Nodes.Add(node);
+        script.Layout.Nodes[node.Id] = new NodeLayout
+        {
+            X = 48 + column * HorizontalStep,
+            Y = 48 + row * VerticalStep
+        };
     }
 
     private static Dictionary<string, JsonElement> RecordedParameters(
@@ -340,57 +340,40 @@ public static class RecordedScriptFactory
                 $"单次录制最多支持 {InputRecordingLimits.MaxActions} 个操作。");
     }
 
-    private static AutomationScript CloneScript(AutomationScript source, RecordedScriptAppendOptions options) => new()
+    private static Script CloneScript(Script source, RecordedScriptAppendOptions options) => new()
     {
-        Id = source.Id,
-        Name = source.Name,
-        InteractionMode = source.InteractionMode,
-        WindowScope = CreateScriptWindowScope(source, options),
-        DefaultNodeDelayMs = source.DefaultNodeDelayMs,
-        Variables = source.Variables.ToDictionary(
-            pair => pair.Key,
-            pair => new ProjectVariable
+        Identity = new ScriptIdentity { Id = source.Identity.Id, Name = source.Identity.Name },
+        Workflow = new Workflow
+        {
+            Settings = new WorkflowExecutionSettings
             {
-                Type = pair.Value.Type,
-                Value = pair.Value.Value.Clone()
+                InteractionMode = source.Workflow.Settings.InteractionMode,
+                WindowScope = CreateScriptWindowScope(source, options),
+                DefaultNodeDelayMs = source.Workflow.Settings.DefaultNodeDelayMs
             },
-            StringComparer.Ordinal),
-        Nodes = source.Nodes.Select(node => new WorkflowNode
-        {
-            Id = node.Id,
-            Type = node.Type,
-            Position = new NodePosition
+            Variables = source.Workflow.Variables.ToDictionary(
+                pair => pair.Key,
+                pair => new ProjectVariable
+                {
+                    Type = pair.Value.Type,
+                    Value = pair.Value.Value.Clone()
+                },
+                StringComparer.Ordinal),
+            Nodes = source.Workflow.Nodes.Select(node => new WorkflowNode
             {
-                X = node.Position.X,
-                Y = node.Position.Y
-            },
-            Data = new WorkflowNodeData
-            {
-                DisplayName = node.Data.DisplayName,
-                Parameters = node.Data.Parameters.ToDictionary(
-                    pair => pair.Key,
-                    pair => pair.Value.Clone(),
-                    StringComparer.Ordinal)
-            }
-        }).ToList(),
-        Edges = source.Edges.Select(edge => new WorkflowEdge
-        {
-            Id = edge.Id,
-            Source = edge.Source,
-            SourceHandle = edge.SourceHandle,
-            Target = edge.Target,
-            TargetHandle = edge.TargetHandle
-        }).ToList(),
-        Groups = source.Groups.Select(group => new WorkflowGroup
-        {
-            Id = group.Id,
-            Name = group.Name,
-            NodeIds = [.. group.NodeIds],
-            Position = new NodePosition { X = group.Position.X, Y = group.Position.Y },
-            Width = group.Width,
-            Height = group.Height,
-            Collapsed = group.Collapsed,
-            ExternalEdges = group.ExternalEdges.Select(edge => new WorkflowEdge
+                Id = node.Id,
+                Type = node.Type,
+                Data = new WorkflowNodeData
+                {
+                    DisplayName = node.Data.DisplayName,
+                    Enabled = node.Data.Enabled,
+                    Parameters = node.Data.Parameters.ToDictionary(
+                        pair => pair.Key,
+                        pair => pair.Value.Clone(),
+                        StringComparer.Ordinal)
+                }
+            }).ToList(),
+            Edges = source.Workflow.Edges.Select(edge => new WorkflowEdge
             {
                 Id = edge.Id,
                 Source = edge.Source,
@@ -398,19 +381,48 @@ public static class RecordedScriptFactory
                 Target = edge.Target,
                 TargetHandle = edge.TargetHandle
             }).ToList()
-        }).ToList()
+        },
+        Layout = new ScriptLayout
+        {
+            Nodes = source.Layout.Nodes.ToDictionary(
+                pair => pair.Key,
+                pair => new NodeLayout
+                {
+                    X = pair.Value.X,
+                    Y = pair.Value.Y,
+                    Width = pair.Value.Width,
+                    Height = pair.Value.Height
+                },
+                StringComparer.Ordinal),
+            Groups = source.Layout.Groups.Select(group => new CanvasGroup
+            {
+                Id = group.Id,
+                Name = group.Name,
+                NodeIds = [.. group.NodeIds],
+                Position = new CanvasPoint { X = group.Position.X, Y = group.Position.Y },
+                Size = new CanvasSize { Width = group.Size.Width, Height = group.Size.Height },
+                Collapsed = group.Collapsed
+            }).ToList(),
+            Viewport = source.Layout.Viewport is null ? null : new CanvasViewport
+            {
+                X = source.Layout.Viewport.X,
+                Y = source.Layout.Viewport.Y,
+                Zoom = source.Layout.Viewport.Zoom
+            }
+        }
     };
 
     private static ScriptWindowScope CreateScriptWindowScope(
-        AutomationScript source,
+        Script source,
         RecordedScriptAppendOptions options)
     {
+        var current = source.Workflow.Settings.WindowScope;
         var scope = new ScriptWindowScope
         {
-            Enabled = source.WindowScope.Enabled,
-            MatchPattern = source.WindowScope.MatchPattern,
-            ExcludePattern = source.WindowScope.ExcludePattern,
-            ExecutionMode = source.WindowScope.ExecutionMode
+            Enabled = current.Enabled,
+            MatchPattern = current.MatchPattern,
+            ExcludePattern = current.ExcludePattern,
+            ExecutionMode = current.ExecutionMode
         };
 
         return scope;
@@ -492,36 +504,26 @@ public static class RecordedScriptFactory
     }
 
     private static void AssignFragmentIdsAndPositions(
-        AutomationScript script,
+        Script script,
         IReadOnlyList<WorkflowNode> fragment,
-        WorkflowNode targetEnd,
-        HashSet<string> nodeIds)
+        WorkflowNode targetEnd)
     {
-        var top = script.Nodes
+        var top = script.Workflow.Nodes
             .Where(node => node.Id != targetEnd.Id)
-            .Select(node => node.Position.Y)
-            .DefaultIfEmpty(targetEnd.Position.Y - VerticalStep)
+            .Select(node => script.Layout.Nodes.GetValueOrDefault(node.Id)?.Y ?? 48)
+            .DefaultIfEmpty((script.Layout.Nodes.GetValueOrDefault(targetEnd.Id)?.Y ?? 48) - VerticalStep)
             .Max() + VerticalStep;
-
-        var nextNodeId = script.Nodes
-            .Select(node => long.TryParse(node.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0)
-            .DefaultIfEmpty(0)
-            .Max() + 1;
 
         for (var index = 0; index < fragment.Count; index++)
         {
             var node = fragment[index];
-            var nodeId = nextNodeId.ToString(CultureInfo.InvariantCulture);
-            while (!nodeIds.Add(nodeId))
-                nodeId = (++nextNodeId).ToString(CultureInfo.InvariantCulture);
-            node.Id = nodeId;
-            nextNodeId++;
-            node.Position = Position(index, top);
+            node.Id = PersistentIds.NewNodeId();
+            script.Layout.Nodes[node.Id] = Position(index, top);
         }
-        targetEnd.Position = Position(fragment.Count, top);
+        script.Layout.Nodes[targetEnd.Id] = Position(fragment.Count, top);
     }
 
-    private static NodePosition Position(int index, double top) => new()
+    private static NodeLayout Position(int index, double top) => new()
     {
         X = 48 + index % NodesPerRow * HorizontalStep,
         Y = top + index / NodesPerRow * VerticalStep

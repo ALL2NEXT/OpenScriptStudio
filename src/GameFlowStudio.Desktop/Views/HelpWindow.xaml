@@ -54,7 +54,7 @@
 
                         <GroupBox Header="1. 建立项目" Margin="0,0,0,12">
                             <StackPanel Margin="8,4,8,6">
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击顶部“项目”，可从菜单新建项目或打开已有的 .gflow 项目。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击顶部“项目”，可从菜单新建项目或打开已有的 .oss 项目。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 新项目会自动创建“主流程”，并在画布放入已经连接的“开始”和“结束”节点。"/>
                             </StackPanel>
                         </GroupBox>
@@ -69,7 +69,7 @@
 
                         <GroupBox Header="3. 保存并试运行" Margin="0,0,0,12">
                             <StackPanel Margin="8,4,8,6">
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 在顶部“项目”菜单点击“保存项目”；首次保存需要选择 .gflow 文件位置。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 在顶部“项目”菜单点击“保存项目”；首次保存需要选择 .oss 文件位置。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击“调试运行”可留在画布中观察节点高亮和日志；确认无误后，可使用“切换到运行器”进入运行器。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 自动化会真实操作鼠标、键盘和窗口，运行前请保存其他软件中的重要内容。"/>
                             </StackPanel>
@@ -88,7 +88,7 @@
                     <StackPanel Margin="20">
                         <TextBlock Style="{StaticResource PageTitleStyle}" Text="项目与脚本"/>
                         <TextBlock Style="{StaticResource PageIntroStyle}"
-                                   Text="一个 .gflow 项目可以包含多个脚本；软件一次只编辑一个项目。"/>
+                                   Text="一个 .oss 项目可以包含多个脚本；软件一次只编辑一个项目。"/>
 
                         <GroupBox Header="项目文件" Margin="0,0,0,12">
                             <StackPanel Margin="8,4,8,6">

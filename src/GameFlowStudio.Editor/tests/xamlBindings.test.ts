@@ -219,8 +219,8 @@ test('脚本选择作用域先包含窗口再排除不需要的目标', () => {
   )
   assert.match(propertiesWindow, /Text="规定要操作哪些窗口"/)
   assert.match(propertiesWindow, /Text="从正则匹配结果中排除不需要的匹配目标，留空表示不排除"/)
-  assert.match(mainViewModel, /ActiveScript\.WindowScope\.MatchPattern = value/)
-  assert.match(mainViewModel, /ActiveScript\.WindowScope\.ExcludePattern = value/)
+  assert.match(mainViewModel, /ActiveScript\.Workflow\.Settings\.WindowScope\.MatchPattern = value/)
+  assert.match(mainViewModel, /ActiveScript\.Workflow\.Settings\.WindowScope\.ExcludePattern = value/)
   assert.doesNotMatch(scriptMatchingUi, /ScriptWindowTitlePattern|Text="窗口范围"|Text="匹配模式"|Text="运行方式"|窗口标题正则（正则匹配窗口）/)
   assert.match(helpWindow, /先使用“正则匹配”/)
   assert.match(helpWindow, /再使用“排除正则匹配”/)
@@ -336,7 +336,7 @@ test('顶部工具栏保持单行并保持调试、运行器、状态和系统�
     /private async Task SwitchToRunnerAsync\(\)[\s\S]*?\n {4}private Task TogglePauseResumeAsync/,
   )?.[0]
   assert.ok(switchToRunner, '应保留切换到运行器的现有启动流程')
-  assert.match(switchToRunner, /_runtimeLauncher\.LaunchAsync\(project, _currentPath, CancellationToken\.None\)/)
+  assert.match(switchToRunner, /_runtimeLauncher\.LaunchAsync\(_session\.FilePath, _session\.FilePath, ActiveScriptId, CancellationToken\.None\)/)
   assert.doesNotMatch(switchToRunner, /StartRunAsync|ToggleRuntimeCommand/)
   assert.match(runtimeViewModel, /ToggleRuntimeCommand = new RelayCommand/)
   assert.match(runtimeViewModel, /await _runtime\.StartRunAsync\(_runId, SelectedScript\.Id\)/)

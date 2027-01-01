@@ -1,7 +1,7 @@
 using GameFlowStudio.Contracts.Enums;
 using GameFlowStudio.Contracts.Events;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Contracts.Results;
-using GameFlowStudio.Contracts.Workflows;
 using GameFlowStudio.Contracts.States;
 using GameFlowStudio.Contracts.Recording;
 using GameFlowStudio.Contracts.Appearance;
@@ -12,12 +12,11 @@ namespace GameFlowStudio.Contracts.Services;
 public interface IWorkflowRunner
 {
     WorkflowExecutionState State { get; }
-    int DefaultNodeDelayMs { get; set; }
     event EventHandler<NodeExecutionEventArgs>? NodeStarted;
     event EventHandler<NodeExecutionEventArgs>? NodeCompleted;
     event EventHandler<NodeExecutionEventArgs>? NodeFailed;
     event EventHandler<WorkflowStateChangedEventArgs>? StateChanged;
-    Task RunAsync(AutomationProject workflow, CancellationToken cancellationToken);
+    Task RunAsync(WorkflowExecutionPlan plan, WorkflowRunContext context, CancellationToken cancellationToken);
     Task PauseAsync();
     Task ResumeAsync();
     Task StopAsync();
@@ -42,7 +41,7 @@ public interface IWindowCaptureService
 /// <summary>读取图片检测器使用的模板图片。</summary>
 public interface IImageTemplateProvider
 {
-    Task<DetectorImage> LoadAsync(string path, CancellationToken cancellationToken);
+    Task<DetectorImage> LoadAsync(ReadOnlyMemory<byte> content, string format, CancellationToken cancellationToken);
 }
 
 /// <summary>在指定屏幕区域执行 OCR。具体引擎由宿主注入，可接入云端或其他 OCR 服务。</summary>
@@ -79,6 +78,7 @@ public interface IDetectorEvaluator
         DetectorDefinition detector,
         IReadOnlyList<nint> windowHandles,
         ScriptInteractionMode scriptInteractionMode,
+        IAssetResolver? assets,
         CancellationToken cancellationToken);
 }
 
@@ -92,7 +92,7 @@ public interface INodeExecutor
 /// <summary>执行前验证工作流结构和参数。</summary>
 public interface IWorkflowValidator
 {
-    WorkflowValidationResult Validate(AutomationProject workflow);
+    WorkflowValidationResult Validate(ExecutionSnapshot snapshot, string startScriptId);
 }
 
 /// <summary>隔离 Windows 输入自动化。</summary>
@@ -193,10 +193,64 @@ public interface IWindowScopeService
     IReadOnlyList<nint> ResolveWindowHandles(string matchPattern, string excludePattern = "");
 }
 
+public sealed record ResolvedAsset(string AssetId, string Format, string ContentHash, ReadOnlyMemory<byte> Content);
+
+public sealed record AssetBlob(string ContentHash, string Format, byte[] Content);
+
+public sealed record ProjectAssetStoreSnapshot(IReadOnlyList<ProjectAsset> Assets, IReadOnlyList<AssetBlob> Blobs);
+
+public interface IAssetResolver
+{
+    ValueTask<ResolvedAsset?> ResolveAsync(string assetId, CancellationToken cancellationToken);
+}
+
+/// <summary>项目会话持有的逻辑资源池；内容哈希只用于二进制去重。</summary>
+public interface IProjectAssetStore : IAssetResolver, IDisposable
+{
+    IReadOnlyList<ProjectAsset> Assets { get; }
+    Task<ProjectAsset> ImportAsync(string filePath, string? name, string type, CancellationToken cancellationToken);
+    Task<ProjectAsset> CreateAsync(string name, string type, ReadOnlyMemory<byte> content, CancellationToken cancellationToken);
+    ProjectAsset Rename(string assetId, string name);
+    Task<ProjectAsset> ReplaceAsync(string assetId, ReadOnlyMemory<byte> content, CancellationToken cancellationToken);
+    ProjectAsset CopyAsset(ProjectAsset source, ReadOnlyMemory<byte> content);
+    IReadOnlyList<string> FindReferences(Project project, string assetId);
+    bool Delete(Project project, string assetId);
+    int RemoveUnreferenced(Project project);
+    ProjectAssetStoreSnapshot ExportSnapshot();
+}
+
+public sealed record OpenedProject(
+    Project Project,
+    IProjectAssetStore Assets,
+    string FilePath,
+    DateTimeOffset UpdatedAt,
+    bool RecoveredFromBackup = false);
+
+public sealed record ProjectSaveRequest(
+    string SessionId,
+    string FilePath,
+    long Revision,
+    Project Project,
+    IProjectAssetStore Assets);
+
+public sealed record ProjectSaveReceipt(long Revision, DateTimeOffset UpdatedAt, string FilePath);
+
 public interface IProjectStorageService
 {
-    Task SaveAsync(AutomationProject project, string filePath, CancellationToken cancellationToken);
-    Task<AutomationProject> LoadAsync(string filePath, CancellationToken cancellationToken);
+    Task<OpenedProject> OpenProjectAsync(string filePath, string sessionId, CancellationToken cancellationToken);
+    Task<OpenedProject> LoadProjectAsync(string filePath, CancellationToken cancellationToken);
+    Task<ProjectSaveReceipt> SaveProjectAsync(ProjectSaveRequest request, CancellationToken cancellationToken);
+    Task ReleaseProjectAsync(string filePath, string sessionId);
+}
+
+public sealed record RecoveryCandidate(string OriginalPath, string RecoveryPath, long Revision, DateTimeOffset SavedAt);
+
+public interface IProjectRecoveryService
+{
+    string RecoveryDirectory { get; }
+    Task<RecoveryCandidate> SaveRecoveryAsync(ProjectSaveRequest request, CancellationToken cancellationToken);
+    Task<RecoveryCandidate?> FindRecoveryAsync(string originalPath, CancellationToken cancellationToken);
+    Task DeleteRecoveryAsync(string originalPath, CancellationToken cancellationToken);
 }
 
 public interface ISettingsStorageService

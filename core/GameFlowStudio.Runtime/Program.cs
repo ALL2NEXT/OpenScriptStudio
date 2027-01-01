@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using GameFlowStudio.Contracts.Enums;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Contracts.Services;
-using GameFlowStudio.Contracts.Workflows;
 using GameFlowStudio.Infrastructure.DependencyInjection;
 using GameFlowStudio.Infrastructure.Ocr;
 using GameFlowStudio.Protocol;
@@ -109,25 +109,32 @@ internal static class Program
         IProjectStorageService storage,
         IWorkflowValidator validator)
     {
-        var project = await storage.LoadAsync(options.ProjectPath!, CancellationToken.None).ConfigureAwait(false);
+        var opened = await storage.LoadProjectAsync(options.ProjectPath!, CancellationToken.None).ConfigureAwait(false);
+        var project = opened.Project;
         if (project.Scripts.Count == 0)
         {
+            opened.Assets.Dispose();
             Console.Error.WriteLine("The project has no runnable scripts.");
             return 2;
         }
-        var script = project.Scripts.FirstOrDefault(item => item.Id == options.ScriptId)
-            ?? project.Scripts.FirstOrDefault(item => item.Id == project.ActiveScriptId)
-            ?? project.Scripts[0];
-        project.SetActiveScript(script);
-        Console.WriteLine($"Loaded '{project.Project.Name}' — {script.Name} ({script.Nodes.Count} nodes).");
+        var script = project.FindScript(options.ScriptId) ?? project.Scripts[0];
+        var snapshot = await ExecutionSnapshotBuilder.CreateAsync(
+            project, opened.Assets, script.Identity.Id, revision: 1, CancellationToken.None).ConfigureAwait(false);
+        opened.Assets.Dispose();
+        Console.WriteLine($"Loaded '{project.Metadata.Name}' — {script.Identity.Name} ({script.Workflow.Nodes.Count} nodes).");
         if (!options.StartImmediately) return 0;
 
-        var validation = validator.Validate(project);
+        var validation = validator.Validate(snapshot, script.Identity.Id);
         if (!validation.IsValid)
         {
             foreach (var error in validation.Errors) Console.Error.WriteLine(error.Message);
             return 2;
         }
+        var plan = new WorkflowExecutionPlan(snapshot, script.Identity.Id);
+        var context = new WorkflowRunContext(snapshot.SnapshotId, snapshot.ProjectId, script.Identity.Id)
+        {
+            Assets = new ExecutionSnapshotAssetResolver(snapshot)
+        };
         runner.NodeStarted += (_, node) => Console.WriteLine($"[{node.ScriptId}] {node.Node.Data.DisplayName}");
         runner.NodeFailed += (_, node) => Console.Error.WriteLine($"Failed: {node.Node.Data.DisplayName}: {node.Error}");
         runner.StateChanged += (_, state) => Console.WriteLine($"State: {state.Current}");
@@ -141,7 +148,7 @@ internal static class Program
         Console.CancelKeyPress += cancelHandler;
         try
         {
-            await runner.RunAsync(project, cancellation.Token).ConfigureAwait(false);
+            await runner.RunAsync(plan, context, cancellation.Token).ConfigureAwait(false);
             return cancellation.IsCancellationRequested ? 130 : runner.State == WorkflowExecutionState.Completed ? 0 : 1;
         }
         catch (Exception exception)
@@ -168,7 +175,7 @@ internal sealed record RuntimeLaunchArguments(
     string? ScriptId,
     bool StartImmediately)
 {
-    public const string Usage = "Usage: OpenScriptStudio.Runtime.exe --project <file.gflow> [--script <id>] [--run] | --pipe <name> --token <token> [--managed] [--project <file.gflow>] [--script <id>] [--run]";
+    public const string Usage = "Usage: OpenScriptStudio.Runtime.exe --project <file.oss> [--script <id>] [--run] | --pipe <name> --token <token> [--managed] [--project <file.oss>] [--script <id>] [--run]";
 
     public static RuntimeLaunchArguments Parse(IReadOnlyList<string> args)
     {

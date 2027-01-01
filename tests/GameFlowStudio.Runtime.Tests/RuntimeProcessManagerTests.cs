@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json;
 using GameFlowStudio.Contracts.Nodes;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Contracts.Services;
-using GameFlowStudio.Contracts.Workflows;
 using GameFlowStudio.Desktop.Services;
 using GameFlowStudio.Protocol;
 using GameFlowStudio.Storage.Projects;
@@ -22,10 +22,12 @@ public sealed class RuntimeProcessManagerTests
         Assert.True(File.Exists(workerPath), $"Runtime worker was not copied to test output: {workerPath}");
 
         var projectDirectory = Path.Combine(Path.GetTempPath(), "GameFlowStudio.Runtime.Tests", Guid.NewGuid().ToString("N"));
-        var projectPath = Path.Combine(projectDirectory, "recovery.gflow");
+        var projectPath = Path.Combine(projectDirectory, "recovery.oss");
         Directory.CreateDirectory(projectDirectory);
+        var store = await CreateProjectAsync();
         await new ProjectStorageService(NullLogger<ProjectStorageService>.Instance)
-            .SaveAsync(CreateProject(), projectPath, CancellationToken.None);
+            .SaveProjectAsync(new ProjectSaveRequest("setup", projectPath, 1, store.Project, store.Assets), CancellationToken.None);
+        store.Assets.Dispose();
 
         var started = new TaskCompletionSource<RuntimeEventPayload>(TaskCreationOptions.RunContinuationsAsynchronously);
         var restartedSnapshot = new TaskCompletionSource<RuntimeRunSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -47,7 +49,7 @@ public sealed class RuntimeProcessManagerTests
                 restartedSnapshot.TrySetResult(snapshot);
         };
 
-        await manager.LoadProjectAsync(projectPath, "1");
+        await manager.LoadProjectFileAsync(projectPath, "1");
         var firstPid = manager.RuntimeProcessId;
         Assert.NotNull(firstPid);
         var accepted = await manager.StartRunAsync("manager-recovery-run", "1");
@@ -73,29 +75,51 @@ public sealed class RuntimeProcessManagerTests
         Assert.True(await HasExitedAsync(restartedPid));
     }
 
-    private static AutomationProject CreateProject()
+    private static async Task<(Project Project, ProjectAssetStore Assets)> CreateProjectAsync()
     {
-        var script = new AutomationScript { Id = "1", Name = "Recovery test", DefaultNodeDelayMs = 0 };
-        script.Nodes.Add(new WorkflowNode { Id = "start", Type = NodeTypes.Start, Data = new WorkflowNodeData { DisplayName = "Start" } });
-        script.Nodes.Add(new WorkflowNode
+        var store = new ProjectAssetStore();
+        var script = new Script
         {
-            Id = "wait",
-            Type = NodeTypes.Wait,
-            Data = new WorkflowNodeData
+            Identity = new() { Id = "1", Name = "Recovery test" },
+            Workflow = new()
             {
-                DisplayName = "Wait",
-                Parameters = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                Settings = new() { DefaultNodeDelayMs = 0 },
+                Nodes =
                 {
-                    ["durationMs"] = JsonSerializer.SerializeToElement(10000)
+                    new WorkflowNode { Id = "start", Type = NodeTypes.Start, Data = new WorkflowNodeData { DisplayName = "Start", Enabled = true } },
+                    new WorkflowNode
+                    {
+                        Id = "wait",
+                        Type = NodeTypes.Wait,
+                        Data = new WorkflowNodeData
+                        {
+                            DisplayName = "Wait",
+                            Enabled = true,
+                            Parameters = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                            {
+                                ["durationMs"] = JsonSerializer.SerializeToElement(10000)
+                            }
+                        }
+                    },
+                    new WorkflowNode { Id = "end", Type = NodeTypes.End, Data = new WorkflowNodeData { DisplayName = "End", Enabled = true } }
+                },
+                Edges =
+                {
+                    new WorkflowEdge { Id = "start-wait", Source = "start", Target = "wait" },
+                    new WorkflowEdge { Id = "wait-end", Source = "wait", Target = "end" }
+                }
+            },
+            Layout = new()
+            {
+                Nodes =
+                {
+                    ["start"] = new(),
+                    ["wait"] = new() { X = 200 },
+                    ["end"] = new() { X = 400 }
                 }
             }
-        });
-        script.Nodes.Add(new WorkflowNode { Id = "end", Type = NodeTypes.End, Data = new WorkflowNodeData { DisplayName = "End" } });
-        script.Edges.Add(new WorkflowEdge { Id = "start-wait", Source = "start", Target = "wait" });
-        script.Edges.Add(new WorkflowEdge { Id = "wait-end", Source = "wait", Target = "end" });
-        var project = new AutomationProject { Scripts = [script] };
-        project.SetActiveScript(script);
-        return project;
+        };
+        return (new Project { Scripts = [script], Assets = store.Assets.ToList() }, store);
     }
 
     private static async Task<bool> HasExitedAsync(int processId)

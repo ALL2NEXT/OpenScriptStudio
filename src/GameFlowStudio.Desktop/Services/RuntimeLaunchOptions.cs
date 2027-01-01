@@ -1,6 +1,4 @@
 using System.IO;
-using GameFlowStudio.Contracts.Services;
-using GameFlowStudio.Contracts.Workflows;
 
 namespace GameFlowStudio.Desktop.Services;
 
@@ -60,7 +58,7 @@ public sealed record EditorLaunchOptions(string ProjectPath, bool DeleteOnExit =
             return true;
         }
 
-        if (arguments.Count == 1 && Path.GetExtension(arguments[0]).Equals(".gflow", StringComparison.OrdinalIgnoreCase)
+        if (arguments.Count == 1 && Path.GetExtension(arguments[0]).Equals(".oss", StringComparison.OrdinalIgnoreCase)
             && File.Exists(arguments[0]))
         {
             options = new(Path.GetFullPath(arguments[0]));
@@ -73,60 +71,39 @@ public sealed record EditorLaunchOptions(string ProjectPath, bool DeleteOnExit =
 
 public interface IPureRunWindowLauncher
 {
-    Task LaunchAsync(AutomationProject project, string? editorProjectPath, CancellationToken cancellationToken);
+    Task LaunchAsync(string projectPath, string? editorProjectPath, string? startScriptId, CancellationToken cancellationToken);
 }
 
 /// <summary>把最新编辑内容交给独立运行器进程。</summary>
-public sealed class PureRunWindowLauncher(IProjectStorageService storage)
-    : IPureRunWindowLauncher
+public sealed class PureRunWindowLauncher : IPureRunWindowLauncher
 {
-    public async Task LaunchAsync(AutomationProject project, string? editorProjectPath, CancellationToken cancellationToken)
+    public Task LaunchAsync(string projectPath, string? editorProjectPath, string? startScriptId, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(project);
-        var directory = Path.Combine(Path.GetTempPath(), "GameFlowStudio", "runtime");
-        Directory.CreateDirectory(directory);
-        var projectPath = Path.Combine(directory, $"project-{Guid.NewGuid():N}.gflow");
-
-        await storage.SaveAsync(project, projectPath, cancellationToken).ConfigureAwait(false);
-        try
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
+        var executable = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(executable))
+            throw new InvalidOperationException("无法确定当前程序路径，不能启动运行器。");
+        var startInfo = new System.Diagnostics.ProcessStartInfo
         {
-            var executable = Environment.ProcessPath;
-            if (string.IsNullOrWhiteSpace(executable))
-                throw new InvalidOperationException("无法确定当前程序路径，不能启动运行器。");
-
-            var startInfo = new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = executable,
-                UseShellExecute = true,
-                WorkingDirectory = AppContext.BaseDirectory
-            };
-            startInfo.ArgumentList.Add(RuntimeLaunchOptions.RuntimeSwitch);
-            startInfo.ArgumentList.Add(projectPath);
-            if (!string.IsNullOrWhiteSpace(project.ActiveScriptId))
-            {
-                startInfo.ArgumentList.Add(RuntimeLaunchOptions.ScriptSwitch);
-                startInfo.ArgumentList.Add(project.ActiveScriptId);
-            }
-            if (!string.IsNullOrWhiteSpace(editorProjectPath))
-            {
-                startInfo.ArgumentList.Add(RuntimeLaunchOptions.EditorProjectSwitch);
-                startInfo.ArgumentList.Add(editorProjectPath);
-            }
-
-            if (System.Diagnostics.Process.Start(startInfo) is null)
-                throw new InvalidOperationException("运行器启动失败。");
-        }
-        catch
+            FileName = executable,
+            UseShellExecute = true,
+            WorkingDirectory = AppContext.BaseDirectory
+        };
+        startInfo.ArgumentList.Add(RuntimeLaunchOptions.RuntimeSwitch);
+        startInfo.ArgumentList.Add(Path.GetFullPath(projectPath));
+        if (!string.IsNullOrWhiteSpace(startScriptId))
         {
-            TryDelete(projectPath);
-            throw;
+            startInfo.ArgumentList.Add(RuntimeLaunchOptions.ScriptSwitch);
+            startInfo.ArgumentList.Add(startScriptId);
         }
-    }
-
-    private static void TryDelete(string path)
-    {
-        try { File.Delete(path); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        if (!string.IsNullOrWhiteSpace(editorProjectPath))
+        {
+            startInfo.ArgumentList.Add(RuntimeLaunchOptions.EditorProjectSwitch);
+            startInfo.ArgumentList.Add(editorProjectPath);
+        }
+        if (System.Diagnostics.Process.Start(startInfo) is null)
+            throw new InvalidOperationException("运行器启动失败。");
+        return Task.CompletedTask;
     }
 }

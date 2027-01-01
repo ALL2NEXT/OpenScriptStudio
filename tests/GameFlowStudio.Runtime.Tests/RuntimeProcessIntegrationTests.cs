@@ -3,8 +3,8 @@ using System.IO.Pipes;
 using System.Text.Json;
 using GameFlowStudio.Contracts.Enums;
 using GameFlowStudio.Contracts.Nodes;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Contracts.Services;
-using GameFlowStudio.Contracts.Workflows;
 using GameFlowStudio.Protocol;
 using GameFlowStudio.Storage.Projects;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -17,15 +17,13 @@ public sealed class RuntimeProcessIntegrationTests
     public async Task IndependentRuntimeLoadsValidatesAndExecutesAProjectOverNamedPipe()
     {
         Assert.True(OperatingSystem.IsWindows(), "The Runtime worker and named-pipe identity options require Windows.");
-        var projectPath = Path.Combine(Path.GetTempPath(), "GameFlowStudio.Runtime.Tests", $"{Guid.NewGuid():N}.gflow");
+        var projectPath = Path.Combine(Path.GetTempPath(), "OpenScriptStudio.Runtime.Tests", $"{Guid.NewGuid():N}.oss");
         var pipeName = $"GameFlowStudio.Runtime.Tests.{Environment.ProcessId}.{Guid.NewGuid():N}";
         var token = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         Directory.CreateDirectory(Path.GetDirectoryName(projectPath)!);
-        await new ProjectStorageService(NullLogger<ProjectStorageService>.Instance)
-            .SaveAsync(CreateStartEndProject(), projectPath, CancellationToken.None);
-        var standaloneProjectPath = Path.Combine(Path.GetDirectoryName(projectPath)!, "standalone.gflow");
-        await new ProjectStorageService(NullLogger<ProjectStorageService>.Instance)
-            .SaveAsync(CreateStartEndProject(0), standaloneProjectPath, CancellationToken.None);
+        await SaveProjectAsync(CreateStartEndProject(), projectPath);
+        var standaloneProjectPath = Path.Combine(Path.GetDirectoryName(projectPath)!, "standalone.oss");
+        await SaveProjectAsync(CreateStartEndProject(0), standaloneProjectPath);
 
         var workerPath = Environment.GetEnvironmentVariable("OPENSCRIPTSTUDIO_RUNTIME_PATH");
         if (string.IsNullOrWhiteSpace(workerPath))
@@ -125,8 +123,8 @@ public sealed class RuntimeProcessIntegrationTests
             Assert.True(initialized.Ready);
             Assert.NotEqual(Environment.ProcessId, initialized.RuntimeProcessId);
 
-            var loaded = await channel.RequestAsync<LoadProjectResponse>(RuntimeCommands.LoadProject,
-                new LoadProjectRequest(projectPath, "1"), TimeSpan.FromSeconds(10));
+            var loaded = await channel.RequestAsync<LoadProjectResponse>(RuntimeCommands.LoadProjectFile,
+                new LoadProjectFileRequest(projectPath, "1"), TimeSpan.FromSeconds(10));
             Assert.NotNull(loaded);
             Assert.Single(loaded.Scripts);
 
@@ -274,38 +272,67 @@ public sealed class RuntimeProcessIntegrationTests
         }
     }
 
-    private static AutomationProject CreateStartEndProject(int waitDurationMs = 5000)
+    private static (Project Project, ProjectAssetStore Assets) CreateStartEndProject(int waitDurationMs = 5000)
     {
-        var script = new AutomationScript { Id = "1", Name = "IPC integration run", DefaultNodeDelayMs = 0 };
-        script.Nodes.Add(new WorkflowNode
+        var store = new ProjectAssetStore();
+        var script = new Script
         {
-            Id = "start",
-            Type = NodeTypes.Start,
-            Data = new WorkflowNodeData { DisplayName = "Start" }
-        });
-        script.Nodes.Add(new WorkflowNode
-        {
-            Id = "wait",
-            Type = NodeTypes.Wait,
-            Data = new WorkflowNodeData
+            Identity = new() { Id = "1", Name = "IPC integration run" },
+            Workflow = new()
             {
-                DisplayName = "Wait",
-                Parameters = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                Settings = new() { DefaultNodeDelayMs = 0 },
+                Nodes =
                 {
-                    ["durationMs"] = JsonSerializer.SerializeToElement(waitDurationMs)
+                    new WorkflowNode
+                    {
+                        Id = "start",
+                        Type = NodeTypes.Start,
+                        Data = new WorkflowNodeData { DisplayName = "Start", Enabled = true }
+                    },
+                    new WorkflowNode
+                    {
+                        Id = "wait",
+                        Type = NodeTypes.Wait,
+                        Data = new WorkflowNodeData
+                        {
+                            DisplayName = "Wait",
+                            Enabled = true,
+                            Parameters = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                            {
+                                ["durationMs"] = JsonSerializer.SerializeToElement(waitDurationMs)
+                            }
+                        }
+                    },
+                    new WorkflowNode
+                    {
+                        Id = "end",
+                        Type = NodeTypes.End,
+                        Data = new WorkflowNodeData { DisplayName = "End", Enabled = true }
+                    }
+                },
+                Edges =
+                {
+                    new WorkflowEdge { Id = "start-wait", Source = "start", Target = "wait" },
+                    new WorkflowEdge { Id = "wait-end", Source = "wait", Target = "end" }
+                }
+            },
+            Layout = new()
+            {
+                Nodes =
+                {
+                    ["start"] = new(),
+                    ["wait"] = new() { X = 200 },
+                    ["end"] = new() { X = 400 }
                 }
             }
-        });
-        script.Nodes.Add(new WorkflowNode
-        {
-            Id = "end",
-            Type = NodeTypes.End,
-            Data = new WorkflowNodeData { DisplayName = "End" }
-        });
-        script.Edges.Add(new WorkflowEdge { Id = "start-wait", Source = "start", Target = "wait" });
-        script.Edges.Add(new WorkflowEdge { Id = "wait-end", Source = "wait", Target = "end" });
-        var project = new AutomationProject { Scripts = [script] };
-        project.SetActiveScript(script);
-        return project;
+        };
+        return (new Project { Scripts = [script], Assets = store.Assets.ToList() }, store);
+    }
+
+    private static async Task SaveProjectAsync((Project Project, ProjectAssetStore Assets) source, string path)
+    {
+        await new ProjectStorageService(NullLogger<ProjectStorageService>.Instance)
+            .SaveProjectAsync(new ProjectSaveRequest("integration", path, 1, source.Project, source.Assets), CancellationToken.None);
+        source.Assets.Dispose();
     }
 }

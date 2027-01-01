@@ -15,7 +15,7 @@ import {
 } from './hooks/useEditorBridge'
 import { useCanvasAppearance } from './hooks/useCanvasAppearance'
 import { useNodeClipboard } from './hooks/useNodeClipboard'
-import { useWorkflowDocument } from './hooks/useWorkflowDocument'
+import { useEditorScriptDocument } from './hooks/useEditorScriptDocument'
 import { GameNodeView } from './nodes/GameNode'
 import { GroupNodeView } from './nodes/GroupNode'
 import { postBridgeMessage } from './services/bridge'
@@ -36,8 +36,8 @@ interface SelectionBox {
 }
 
 function EditorCanvas() {
-  const document = useWorkflowDocument()
-  const { nodes, edges, selectNodes, selectAllNodes, invertNodeSelection, groupNodes, toggleGroup, ungroup, deleteNodes, deleteEdges, arrangeNodes } = document
+  const document = useEditorScriptDocument()
+  const { nodes, edges, scriptId, selectNodes, selectAllNodes, invertNodeSelection, groupNodes, toggleGroup, ungroup, deleteNodes, deleteEdges, arrangeNodes } = document
   const flow = useReactFlow<GameFlowNode, Edge>()
   const { zoom } = useViewport()
   const {
@@ -127,6 +127,7 @@ function EditorCanvas() {
         if (!node) return
         selectNodes([node.id])
         postBridgeMessage('node_context_menu', {
+          scriptId,
           nodeId: node.id,
           nodeType: node.data.nodeType,
           data: node.data,
@@ -142,7 +143,7 @@ function EditorCanvas() {
     }
   }, [
     arrangeNodes, copyNodes, deleteEdges, deleteNodes, document.readOnly, groupNodes, invertNodeSelection, nodes, pasteNodes,
-    selectAllNodes, selectNodes, selectedNodeIds, toggleGroup, ungroup,
+    scriptId, selectAllNodes, selectNodes, selectedNodeIds, toggleGroup, ungroup,
   ])
 
   const executeCanvasAction = useCallback((action: EditorCanvasAction) => {
@@ -168,6 +169,7 @@ function EditorCanvas() {
   const bridgeHandlers = useMemo(() => ({
     exportDocument: document.exportDocument,
     importDocument: document.importDocument,
+    currentScriptId: () => scriptId,
     addNode: document.addNode,
     updateNodeData: document.updateNodeData,
     updateExecutionStatus: document.updateExecutionStatus,
@@ -176,7 +178,7 @@ function EditorCanvas() {
     updateCanvasAppearance: updateAppearance,
     executeContextMenuAction,
     executeCanvasAction,
-  }), [document.addNode, document.clearExecutionState, document.exportDocument, document.importDocument, document.setReadOnly, document.updateExecutionStatus, document.updateNodeData, executeCanvasAction, executeContextMenuAction, updateAppearance])
+  }), [document.addNode, document.clearExecutionState, document.exportDocument, document.importDocument, document.setReadOnly, document.updateExecutionStatus, document.updateNodeData, executeCanvasAction, executeContextMenuAction, scriptId, updateAppearance])
 
   useEditorBridge(bridgeHandlers)
 
@@ -249,8 +251,10 @@ function EditorCanvas() {
   const onSelectionChange = useCallback(({ nodes }: OnSelectionChangeParams<GameFlowNode, Edge>) => {
     const realNodes = nodes.filter(node => !node.data.group)
     const selection = realNodes.length === 1 ? { nodeId: realNodes[0].id, nodeType: realNodes[0].data.nodeType, data: realNodes[0].data } : null
-    postBridgeMessage('node_selected', selection)
-  }, [])
+    postBridgeMessage('node_selected', selection
+      ? { ...selection, scriptId }
+      : null)
+  }, [scriptId])
 
   const onNodeContextMenu: NodeMouseHandler<GameFlowNode> = useCallback((event, node) => {
     event.preventDefault()

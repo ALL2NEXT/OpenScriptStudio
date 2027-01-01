@@ -4,7 +4,7 @@ using GameFlowStudio.Contracts.Events;
 using GameFlowStudio.Contracts.Nodes;
 using GameFlowStudio.Contracts.Results;
 using GameFlowStudio.Contracts.Services;
-using GameFlowStudio.Contracts.Workflows;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Workflow.Engine;
 using GameFlowStudio.Workflow.Executors;
 using GameFlowStudio.Contracts.Recording;
@@ -22,6 +22,19 @@ public sealed class WorkflowEngineTests
         var project = Chain(Action("one"), Action("two"));
         await Runner(tracker).RunAsync(project, CancellationToken.None);
         Assert.Equal(["one", "two"], tracker.Executed);
+    }
+
+    [Fact]
+    public async Task DisabledOrdinaryNodeIsSkippedAlongOutput()
+    {
+        var tracker = new TrackingActionExecutor();
+        var disabled = Action("disabled");
+        disabled.Data.Enabled = false;
+        var project = Chain(disabled, Action("enabled"));
+
+        await Runner(tracker).RunAsync(project, CancellationToken.None);
+
+        Assert.Equal(["enabled"], tracker.Executed);
     }
 
     [Fact]
@@ -104,10 +117,11 @@ public sealed class WorkflowEngineTests
     public async Task DefaultDelayIsAppliedBetweenRegularNodes()
     {
         var runner = Runner(new TrackingActionExecutor());
-        runner.DefaultNodeDelayMs = 30;
+        var project = Chain(Action("one"), Action("two"));
+        project.DefaultNodeDelayMs = 30;
         var timer = System.Diagnostics.Stopwatch.StartNew();
 
-        await runner.RunAsync(Chain(Action("one"), Action("two")), CancellationToken.None);
+        await runner.RunAsync(project, CancellationToken.None);
 
         timer.Stop();
         Assert.True(timer.ElapsedMilliseconds >= 25, $"Expected default delay between regular nodes, elapsed {timer.ElapsedMilliseconds} ms.");
@@ -117,7 +131,6 @@ public sealed class WorkflowEngineTests
     public async Task WorkflowDefaultDelayOverridesRunnerDefault()
     {
         var runner = Runner(new TrackingActionExecutor());
-        runner.DefaultNodeDelayMs = 0;
         var project = Chain(Action("one"), Action("two"));
         project.DefaultNodeDelayMs = 30;
         var timer = System.Diagnostics.Stopwatch.StartNew();
@@ -132,16 +145,17 @@ public sealed class WorkflowEngineTests
     public async Task RecordedNodesDoNotReceiveTheCurrentScriptDefaultDelay()
     {
         var runner = Runner(new TrackingActionExecutor());
-        runner.DefaultNodeDelayMs = 500;
         var existing = Action("existing");
         var boundary = Action("recording-start");
         var recorded = Action("recorded");
         boundary.Data.Parameters[RecordedScriptFactory.RecordingSessionParameter] = ProjectJson.Element("session");
         boundary.Data.Parameters[RecordedScriptFactory.RecordingBoundaryParameter] = ProjectJson.Element("start");
         recorded.Data.Parameters[RecordedScriptFactory.RecordingSessionParameter] = ProjectJson.Element("session");
+        var project = Chain(existing, boundary, recorded);
+        project.DefaultNodeDelayMs = 500;
         var timer = System.Diagnostics.Stopwatch.StartNew();
 
-        await runner.RunAsync(Chain(existing, boundary, recorded), CancellationToken.None);
+        await runner.RunAsync(project, CancellationToken.None);
 
         timer.Stop();
         Assert.True(timer.ElapsedMilliseconds < 250, $"Recorded nodes unexpectedly received the default delay; elapsed {timer.ElapsedMilliseconds} ms.");
@@ -151,8 +165,8 @@ public sealed class WorkflowEngineTests
     public async Task JumpSwitchesToTargetScriptAction()
     {
         var tracker = new TrackingActionExecutor();
-        var source = new AutomationScript { Id = "source", Name = "源脚本" };
-        var target = new AutomationScript { Id = "target", Name = "目标脚本" };
+        var source = new TestScript { Id = "source", Name = "源脚本" };
+        var target = new TestScript { Id = "target", Name = "目标脚本" };
         var start = Node("source-start", NodeTypes.Start);
         var jump = Node("jump", NodeTypes.Jump, ("scriptId", "target"), ("actionId", "target-action"));
         var sourceEnd = Node("source-end", NodeTypes.End);
@@ -165,14 +179,14 @@ public sealed class WorkflowEngineTests
         target.Edges = [Edge(targetStart, "output", targetAction), Edge(targetAction, "output", targetEnd)];
         var project = NewProject();
         project.Scripts = [source, target];
-        project.ActiveScriptId = source.Id;
+        project.SelectedScriptId = source.Id;
         project.Nodes = source.Nodes;
         project.Edges = source.Edges;
 
         await Runner(tracker).RunAsync(project, CancellationToken.None);
 
         Assert.Equal(["target-action"], tracker.Executed);
-        Assert.Equal(source.Id, project.ActiveScriptId);
+        Assert.Equal(source.Id, project.SelectedScriptId);
         Assert.Same(source.Nodes, project.Nodes);
         Assert.Same(source.Edges, project.Edges);
     }
@@ -182,7 +196,7 @@ public sealed class WorkflowEngineTests
     {
         var windows = new RecordingWindowAutomationService();
         var tracker = new ModeTrackingActionExecutor();
-        var source = new AutomationScript
+        var source = new TestScript
         {
             Id = "source",
             Name = "source",
@@ -196,7 +210,7 @@ public sealed class WorkflowEngineTests
         source.Nodes = [sourceStart, jump, sourceEnd];
         source.Edges = [Edge(sourceStart, "output", jump), Edge(jump, "output", sourceEnd)];
 
-        var target = new AutomationScript
+        var target = new TestScript
         {
             Id = "target",
             Name = "target",
@@ -215,7 +229,7 @@ public sealed class WorkflowEngineTests
 
         var project = NewProject();
         project.Scripts = [source, target];
-        project.SetActiveScript(source);
+        project.SelectScript(source);
 
         await Runner(
             tracker,
@@ -229,7 +243,7 @@ public sealed class WorkflowEngineTests
     [Fact]
     public async Task BackgroundParallelCannotJumpToForegroundScript()
     {
-        var source = new AutomationScript
+        var source = new TestScript
         {
             Id = "source",
             Name = "source",
@@ -243,7 +257,7 @@ public sealed class WorkflowEngineTests
         source.Nodes = [sourceStart, jump, sourceEnd];
         source.Edges = [Edge(sourceStart, "output", jump), Edge(jump, "output", sourceEnd)];
 
-        var target = new AutomationScript
+        var target = new TestScript
         {
             Id = "target",
             Name = "target",
@@ -259,7 +273,7 @@ public sealed class WorkflowEngineTests
 
         var project = NewProject();
         project.Scripts = [source, target];
-        project.SetActiveScript(source);
+        project.SelectScript(source);
         var runner = Runner(
             new TrackingActionExecutor(),
             new FixedWindowScopeService([(nint)101, (nint)202]),
@@ -269,7 +283,7 @@ public sealed class WorkflowEngineTests
             () => runner.RunAsync(project, CancellationToken.None));
 
         Assert.Contains("前台/后台模式不同", error.Message);
-        Assert.Equal(source.Id, project.ActiveScriptId);
+        Assert.Equal(source.Id, project.SelectedScriptId);
     }
 
     [Theory]
@@ -451,14 +465,14 @@ public sealed class WorkflowEngineTests
     public async Task CrossScriptJumpsReusePlanIndexesAndReportMissingTargetClearly()
     {
         var executor = new RepeatingJumpActionExecutor();
-        var source = new AutomationScript { Id = "source", Name = "源脚本" };
+        var source = new TestScript { Id = "source", Name = "源脚本" };
         var sourceStart = Node("source-start", NodeTypes.Start);
         var sourceAction = Action("source-action");
         var sourceEnd = Node("source-end", NodeTypes.End);
         source.Nodes = [sourceStart, sourceAction, sourceEnd];
         source.Edges = [Edge(sourceStart, "output", sourceAction), Edge(sourceAction, "output", sourceEnd)];
 
-        var target = new AutomationScript { Id = "target", Name = "目标脚本" };
+        var target = new TestScript { Id = "target", Name = "目标脚本" };
         var targetStart = Node("target-start", NodeTypes.Start);
         var targetAction = Action("target-action");
         var targetEnd = Node("target-end", NodeTypes.End);
@@ -467,7 +481,7 @@ public sealed class WorkflowEngineTests
 
         var project = NewProject();
         project.Scripts = [source, target];
-        project.SetActiveScript(source);
+        project.SelectScript(source);
         var runner = Runner(executor);
         runner.NodeCompleted += (_, args) =>
         {
@@ -791,7 +805,7 @@ public sealed class WorkflowEngineTests
             ("titlePattern", "^Game"), ("x", 100), ("y", 100), ("offsetY", 20));
         var context = new WorkflowExecutionContext
         {
-            Workflow = NewProject(),
+            RunContext = new("snapshot-test", "test", "script-test"),
             WaitIfPausedAsync = _ => Task.CompletedTask,
             Log = _ => { }
         };
@@ -813,8 +827,8 @@ public sealed class WorkflowEngineTests
     public async Task ExplicitWaitTakesPrecedenceOverDefaultDelay()
     {
         var runner = Runner(new TrackingActionExecutor());
-        runner.DefaultNodeDelayMs = 100;
         var project = NewProject();
+        project.DefaultNodeDelayMs = 2000;
         var start = Node("start", NodeTypes.Start);
         var wait = Node("wait", NodeTypes.Wait, ("durationMs", 20));
         var end = Node("end", NodeTypes.End);
@@ -825,7 +839,7 @@ public sealed class WorkflowEngineTests
         await runner.RunAsync(project, CancellationToken.None);
 
         timer.Stop();
-        Assert.InRange(timer.ElapsedMilliseconds, 10, 90);
+        Assert.InRange(timer.ElapsedMilliseconds, 10, 1500);
     }
 
     private static WorkflowRunner Runner(
@@ -834,9 +848,13 @@ public sealed class WorkflowEngineTests
         INodeExecutor? endExecutor = null,
         IWindowAutomationService? windows = null,
         IBackgroundMouseClickService? backgroundClicks = null,
-        IWorkflowValidator? validator = null) => new(
-        [new StartNodeExecutor(), endExecutor ?? new EndNodeExecutor(), new WaitNodeExecutor(), new JumpNodeExecutor(), new MouseClickNodeExecutor(new NullInputAutomationService(), new NullCoordinateResolver(), backgroundClicks), actionExecutor],
-        validator ?? new WorkflowValidator(), NullLogger<WorkflowRunner>.Instance, windowScopes, windows);
+        IWorkflowValidator? validator = null)
+    {
+        _ = validator;
+        return new(
+            [new StartNodeExecutor(), endExecutor ?? new EndNodeExecutor(), new WaitNodeExecutor(), new JumpNodeExecutor(), new MouseClickNodeExecutor(new NullInputAutomationService(), new NullCoordinateResolver(), backgroundClicks), actionExecutor],
+            NullLogger<WorkflowRunner>.Instance, windowScopes, windows);
+    }
 
     private static async Task AssertCompletionBoundaryAsync(bool stop)
     {
@@ -868,20 +886,20 @@ public sealed class WorkflowEngineTests
         else Assert.True(runner.State is WorkflowExecutionState.Completed or WorkflowExecutionState.Idle);
     }
 
-    private static AutomationProject Chain(params WorkflowNode[] middle)
+    private static TestWorkflow Chain(params WorkflowNode[] middle)
     {
         var project = NewProject(); var nodes = new[] { Node("start", NodeTypes.Start) }.Concat(middle).Concat([Node("end", NodeTypes.End)]).ToList(); project.Nodes = nodes;
         for (var index = 0; index < nodes.Count - 1; index++) project.Edges.Add(Edge(nodes[index], "output", nodes[index + 1]));
         return project;
     }
 
-    private static AutomationProject CrossScriptProject(
+    private static TestWorkflow CrossScriptProject(
         ScriptInteractionMode sourceInteractionMode,
         ScriptWindowScope sourceWindowScope,
         ScriptInteractionMode targetInteractionMode,
         ScriptWindowScope targetWindowScope)
     {
-        var source = new AutomationScript
+        var source = new TestScript
         {
             Id = "source",
             Name = "source",
@@ -895,7 +913,7 @@ public sealed class WorkflowEngineTests
         source.Nodes = [sourceStart, jump, sourceEnd];
         source.Edges = [Edge(sourceStart, "output", jump), Edge(jump, "output", sourceEnd)];
 
-        var target = new AutomationScript
+        var target = new TestScript
         {
             Id = "target",
             Name = "target",
@@ -910,13 +928,13 @@ public sealed class WorkflowEngineTests
 
         var project = NewProject();
         project.Scripts = [source, target];
-        project.SetActiveScript(source);
+        project.SelectScript(source);
         return project;
     }
 
-    internal static AutomationProject NewProject() => new() { Project = new() { Id = "test", Name = "test" } };
+    internal static TestWorkflow NewProject() => new() { Project = new() { Id = "test", Name = "test" } };
     internal static WorkflowNode Action(string id) => Node(id, NodeTypes.TextInput, ("text", id));
-    internal static WorkflowNode Node(string id, string type, params (string Name, object Value)[] parameters) => new() { Id = id, Type = type, Position = new() { X = 1, Y = 1 }, Data = new() { DisplayName = id, Parameters = parameters.ToDictionary(p => p.Name, p => ProjectJson.Element(p.Value)) } };
+    internal static WorkflowNode Node(string id, string type, params (string Name, object Value)[] parameters) => new() { Id = id, Type = type, Data = new() { DisplayName = id, Enabled = true, Parameters = parameters.ToDictionary(p => p.Name, p => ProjectJson.Element(p.Value)) } };
     internal static WorkflowEdge Edge(WorkflowNode source, string handle, WorkflowNode target) => new() { Id = $"{source.Id}-{handle}-{target.Id}", Source = source.Id, SourceHandle = handle, Target = target.Id };
 
     private sealed class TrackingActionExecutor : NodeExecutorBase
@@ -1196,7 +1214,7 @@ public sealed class WorkflowEngineTests
 
     private sealed class AcceptingWorkflowValidator : IWorkflowValidator
     {
-        public WorkflowValidationResult Validate(AutomationProject workflow) => new();
+        public WorkflowValidationResult Validate(ExecutionSnapshot snapshot, string startScriptId) => new();
     }
 
     private sealed class RecordingWindowAutomationService : IWindowAutomationService

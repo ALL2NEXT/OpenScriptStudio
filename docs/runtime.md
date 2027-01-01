@@ -1,34 +1,43 @@
-# Runtime worker
+# Runtime 执行进程
 
-## Build and deployment
+Runtime 位于 `core/GameFlowStudio.Runtime`，目标框架为 `net10.0-windows`，不依赖 WPF、WebView2 或 React。
 
-The worker is `core/GameFlowStudio.Runtime/GameFlowStudio.Runtime.csproj`, a `net10.0-windows` executable with no WPF, WebView2, or React dependency. Desktop has a build-only project reference so the worker is built alongside it. Desktop publish additionally publishes Runtime for the same RID and copies its executable and dependencies beside `OpenScriptStudio.Desktop.exe`.
+## 启动模式
 
-Runtime is published to a separate `Runtime/` subdirectory so its self-contained framework files cannot overwrite Desktop's WPF files. The installer harvests the published directory, including `Runtime/OpenScriptStudio.Runtime.exe` and its dependencies. Desktop resolves the worker from `AppContext.BaseDirectory/Runtime`.
-
-## Launch modes
-
-Desktop-managed workers are started in the current interactive user session with a private named pipe and token:
+Desktop 管理的 Worker：
 
 ```text
 OpenScriptStudio.Runtime.exe --managed --pipe <pipe-name> --token <random-token>
 ```
 
-Standalone mode loads the project and exits after printing its metadata. Add `--run` to validate and execute the selected script, then exit when it finishes. Ctrl+C requests cancellation and returns exit code 130:
+独立执行 `.oss`：
 
 ```text
-OpenScriptStudio.Runtime.exe --project "C:\path\project.gflow"
-OpenScriptStudio.Runtime.exe --project "C:\path\project.gflow" --script 1 --run
+OpenScriptStudio.Runtime.exe --project "C:\path\project.oss"
+OpenScriptStudio.Runtime.exe --project "C:\path\project.oss" --script script-id --run
 ```
 
-Pipe mode requires both `--pipe` and `--token`. Without `--managed`, it is External Worker Mode: it accepts an authenticated client and stays alive until that client sends `shutdown`. An optional `--project` loads a snapshot before accepting clients; `--run` also starts the selected script. Standalone mode does not create a pipe. All modes use the existing storage, validator, and runner implementations.
+独立模式读取 OSS，构建 ExecutionSnapshot，调用同一个执行验证器和 WorkflowRunner。`--run` 时在内存中执行；Ctrl+C 请求取消并返回 `130`。
 
-## Lifecycle
+Pipe 模式必须同时提供 `--pipe` 和 `--token`。没有 `--managed` 时为外部 Worker 模式；可选 `--project <file.oss>` 在接收连接前加载快照，`--run` 会在加载后尝试验证并执行指定脚本。
 
-Desktop starts one Runtime worker for its process on the first operation, connects, negotiates protocol version `1.1`, and initializes that individual pipe connection. Every reconnect must authenticate again; Runtime's process-wide initialized state does not authorize a new connection. A client that does not authenticate within five seconds is disconnected. Project load, validate, execution, pause/resume/stop, status, logs, heartbeat, snapshot, event replay, and shutdown all use commands. Runtime events flow over the same connection.
+## 快照生命周期
 
-Runtime runs independently of the WPF views and holds the loaded snapshot in its own process. A lost pipe does not cancel a task. After reconnect, Desktop first retrieves a full run snapshot, then replays events after the snapshot sequence. It buffers live events during recovery, discards duplicate sequence numbers, and re-syncs from a newer snapshot when the bounded event history no longer contains the requested sequence. The snapshot restores node states, progress, and buffered logs. If Runtime exits, Desktop reports the interrupted run and starts a replacement worker, reloading the last valid project snapshot.
+1. Desktop 提交编辑器修改并冻结项目修订。
+2. `ExecutionSnapshotBuilder` 收集起始脚本、跨脚本跳转依赖闭包和实际引用的二进制资源。
+3. Desktop 通过 JSON 帧发送 `load_snapshot`；Runtime 立即克隆到自己的内存。
+4. `validate` 只验证快照和指定起始脚本，不接触编辑器项目。
+5. `start_run` 再次验证并创建 `WorkflowExecutionPlan`、`WorkflowRunContext` 和 `ExecutionSnapshotAssetResolver`。
+6. Runtime 运行期间持续持有该快照；编辑、保存、删除脚本或替换项目资源不会影响它。
+7. 运行完成、失败或停止后快照仍可查询，直到下一次加载或进程退出。
 
-Desktop sends `shutdown` once during asynchronous application shutdown; Runtime stops an active run and exits. If Desktop disappears, a managed Runtime waits five minutes for reconnect before it stops an active orphaned task. It then exits once idle and disconnected. A worker started by Desktop that never receives an authenticated initialize handshake exits after one minute. Desktop sends a heartbeat every five seconds with a three-second response timeout. A single timeout is logged; three consecutive timeouts cause Desktop to restart only its owned worker. Reconnect attempts use exponential backoff capped at five seconds. On close, Desktop waits three seconds for graceful process exit and then terminates only the worker process it owns.
+WorkflowRunner 显式接收 `(WorkflowExecutionPlan, WorkflowRunContext, CancellationToken)`。每个窗口轨道和执行实例拥有独立的变量、窗口句柄和节点状态。运行变量由脚本变量初始值复制得到，不写回项目。
 
-The pure-run window remains a WPF control surface launched from Desktop. It opens the existing snapshot, shows scripts and progress, and sends controls to a separate Runtime worker. It does not instantiate WorkflowRunner or execute nodes inside the UI process.
+## 故障与重连
+
+- 管道断开不会取消活动任务；Runtime 在本机继续执行并保留有界事件日志。
+- Desktop 重连时重新认证，先取 `get_run_snapshot`，再按序号恢复增量事件。
+- 同一输入和脚本 ID 的快照在 Worker 重启后会重新加载；旧运行被报告为中断，不会自动重放桌面操作。
+- Desktop 每 5 秒发送心跳，响应超时 3 秒。单次超时只记录，连续三次才重启其拥有的 Worker。
+- 正常关闭发送 `shutdown` 并等待进程退出；超时后只终止自己启动的 Worker。
+- 托管 Worker 若长时间未完成首次认证，会自行退出；Desktop 消失后 Worker 在宽限期结束后停止孤立任务并退出。

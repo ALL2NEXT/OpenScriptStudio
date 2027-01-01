@@ -3,7 +3,7 @@ using GameFlowStudio.Contracts.Results;
 using GameFlowStudio.Contracts.Services;
 using GameFlowStudio.Contracts.States;
 using GameFlowStudio.Contracts.Nodes;
-using GameFlowStudio.Contracts.Workflows;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Workflow.Detectors;
 using GameFlowStudio.Workflow.Executors;
 
@@ -80,7 +80,7 @@ public sealed class DetectorConditionTests
         };
         var context = new WorkflowExecutionContext
         {
-            Workflow = new AutomationProject(),
+            RunContext = new("snapshot-test", "test", "script-test"),
             WaitIfPausedAsync = _ => Task.CompletedTask,
             Log = logs.Add
         };
@@ -104,7 +104,7 @@ public sealed class DetectorConditionTests
         };
         var context = new WorkflowExecutionContext
         {
-            Workflow = new AutomationProject(),
+            RunContext = new("snapshot-test", "test", "script-test"),
             WaitIfPausedAsync = _ => Task.CompletedTask,
             Log = _ => { }
         };
@@ -134,9 +134,9 @@ public sealed class DetectorConditionTests
         var capture = new FakeCapture(new CapturedFrame(0, 0, 2, 1, [0, 0, 255, 255, 0, 255, 0, 255]));
         var images = new FakeImages(new DetectorImage(1, 1, [0, 255, 0, 255]));
         var detector = new DetectorDefinition { Id = "image", Type = DetectorType.Image };
-        detector.Parameters["templatePath"] = ProjectJson.Element("template.png");
+        detector.Parameters["imageAssetId"] = ProjectJson.Element("asset-test");
         var service = new StateDetectorService([new ImageStateDetector()]);
-        var result = await service.EvaluateAsync(detector, new DetectorEvaluationContext { Capture = capture, Images = images }, CancellationToken.None);
+        var result = await service.EvaluateAsync(detector, new DetectorEvaluationContext { Capture = capture, Images = images, Assets = new FakeAssets() }, CancellationToken.None);
 
         Assert.Equal(1, result.State);
         Assert.Contains("最佳匹配置信度", result.Message);
@@ -159,12 +159,12 @@ public sealed class DetectorConditionTests
         var capture = new FakeCapture(new CapturedFrame(0, 0, 4, 3, framePixels));
         var images = new FakeImages(new DetectorImage(2, 2, templatePixels));
         var detector = new DetectorDefinition { Id = "opencv-image", Type = DetectorType.Image };
-        detector.Parameters["templatePath"] = ProjectJson.Element("template.png");
+        detector.Parameters["imageAssetId"] = ProjectJson.Element("asset-test");
         detector.Parameters["imageMatchEngine"] = ProjectJson.Element("opencv");
         detector.Parameters["matchThreshold"] = ProjectJson.Element(.99d);
 
         var result = await new StateDetectorService([new ImageStateDetector()])
-            .EvaluateAsync(detector, new DetectorEvaluationContext { Capture = capture, Images = images }, CancellationToken.None);
+            .EvaluateAsync(detector, new DetectorEvaluationContext { Capture = capture, Images = images, Assets = new FakeAssets() }, CancellationToken.None);
 
         Assert.Equal(1, result.State);
         Assert.Contains("结果 匹配", result.Message);
@@ -187,7 +187,7 @@ public sealed class DetectorConditionTests
         var images = new FakeImages(new DetectorImage(2, 2, templatePixels));
         var detector = new DetectorDefinition { Id = "current-window-image", Type = DetectorType.Image };
         detector.Parameters["imageSearchMode"] = ProjectJson.Element("current");
-        detector.Parameters["templatePath"] = ProjectJson.Element("template.png");
+        detector.Parameters["imageAssetId"] = ProjectJson.Element("asset-test");
         detector.Parameters["matchThreshold"] = ProjectJson.Element(.99d);
         var windows = new FakeWindows(new WindowBounds((nint)101, 100, 200, 900, 800));
 
@@ -196,6 +196,7 @@ public sealed class DetectorConditionTests
             {
                 Capture = capture,
                 Images = images,
+                Assets = new FakeAssets(),
                 Windows = windows,
                 WindowHandles = [(nint)101]
             }, CancellationToken.None);
@@ -309,7 +310,18 @@ public sealed class DetectorConditionTests
 
     private sealed class FakeImages(DetectorImage image) : IImageTemplateProvider
     {
-        public Task<DetectorImage> LoadAsync(string path, CancellationToken cancellationToken) => Task.FromResult(image);
+        public Task<DetectorImage> LoadAsync(ReadOnlyMemory<byte> content, string format, CancellationToken cancellationToken)
+        {
+            Assert.False(content.IsEmpty);
+            Assert.Equal("png", format);
+            return Task.FromResult(image);
+        }
+    }
+
+    private sealed class FakeAssets : IAssetResolver
+    {
+        public ValueTask<ResolvedAsset?> ResolveAsync(string assetId, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<ResolvedAsset?>(new ResolvedAsset(assetId, "png", new string('0', 64), new byte[] { 1 }));
     }
 
     private sealed class FakeOcr(string text) : IOcrService
@@ -324,6 +336,7 @@ public sealed class DetectorConditionTests
             DetectorDefinition detector,
             IReadOnlyList<nint> windowHandles,
             ScriptInteractionMode scriptInteractionMode,
+            IAssetResolver? assets,
             CancellationToken cancellationToken) => Task.FromResult(result);
     }
 }

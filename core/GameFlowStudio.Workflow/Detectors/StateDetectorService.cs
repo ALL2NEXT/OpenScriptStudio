@@ -89,8 +89,8 @@ public sealed class ImageStateDetector : IStateDetector
 
     public async Task<DetectorEvaluationResult> EvaluateAsync(DetectorDefinition detector, DetectorEvaluationContext context, CancellationToken cancellationToken)
     {
-        var templatePath = DetectorParameterReader.String(detector, "templatePath");
-        var template = await context.LoadImageAsync(templatePath, cancellationToken).ConfigureAwait(false);
+        var assetId = DetectorParameterReader.String(detector, "imageAssetId");
+        var template = await context.LoadImageAsync(assetId, cancellationToken).ConfigureAwait(false);
         if (template.Width <= 0 || template.Height <= 0 || template.Bgra32.Length < template.Width * template.Height * 4)
             throw new InvalidOperationException("图片模板为空或不是 BGRA32 图片。");
 

@@ -86,7 +86,7 @@ public sealed class RuntimeViewModel : ObservableObject, IDisposable
     public async Task InitializeAsync(string projectPath, string? scriptId, CancellationToken cancellationToken = default)
     {
         _projectPath = Path.GetFullPath(projectPath);
-        var project = await _runtime.LoadProjectAsync(_projectPath, scriptId, cancellationToken).ConfigureAwait(false);
+        var project = await _runtime.LoadProjectFileAsync(_projectPath, scriptId, cancellationToken).ConfigureAwait(false);
         if (project.Scripts.Count == 0) throw new InvalidDataException("项目中没有可运行的脚本。");
 
         OnUi(() =>
@@ -96,7 +96,7 @@ public sealed class RuntimeViewModel : ObservableObject, IDisposable
             _initialized = true;
             Raise(nameof(IsSelectionEnabled));
             SelectedScript = Scripts.FirstOrDefault(item => item.Id == scriptId)
-                ?? Scripts.FirstOrDefault(item => item.Id == project.ActiveScriptId)
+                ?? Scripts.FirstOrDefault(item => item.Id == project.StartScriptId)
                 ?? Scripts[0];
             _totalNodes = Math.Max(1, SelectedScript.NodeCount);
             ResetProgress();

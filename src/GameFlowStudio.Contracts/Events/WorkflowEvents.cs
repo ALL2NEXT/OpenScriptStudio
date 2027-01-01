@@ -1,5 +1,5 @@
 using GameFlowStudio.Contracts.Enums;
-using GameFlowStudio.Contracts.Workflows;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Contracts.Results;
 
 namespace GameFlowStudio.Contracts.Events;

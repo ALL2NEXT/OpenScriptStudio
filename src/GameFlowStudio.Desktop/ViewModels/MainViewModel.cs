@@ -8,17 +8,19 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
 using GameFlowStudio.Contracts.Appearance;
+using GameFlowStudio.Contracts.Editor;
 using GameFlowStudio.Contracts.Enums;
 using GameFlowStudio.Contracts.Nodes;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Contracts.Recording;
 using GameFlowStudio.Contracts.Results;
 using GameFlowStudio.Contracts.Services;
-using GameFlowStudio.Contracts.Workflows;
 using GameFlowStudio.Desktop.Services;
 using GameFlowStudio.Desktop.Logging;
 using GameFlowStudio.Desktop.Interaction;
 using GameFlowStudio.Protocol;
 using GameFlowStudio.Storage.Appearance;
+using GameFlowStudio.Storage.Projects;
 using Microsoft.Extensions.Logging;
 using ScriptInteractionModeValue = GameFlowStudio.Contracts.Enums.ScriptInteractionMode;
 
@@ -29,6 +31,7 @@ public sealed class MainViewModel : ObservableObject
     private readonly IEditorBridge _editor;
     private readonly RuntimeProcessManager _runtime;
     private readonly IProjectStorageService _storage;
+    private readonly IProjectRecoveryService _recovery;
     private readonly ISettingsStorageService _settingsStorage;
     private readonly ICanvasBackgroundAssetStore _canvasBackgroundAssets;
     private readonly IFileDialogService _dialogs;
@@ -44,18 +47,19 @@ public sealed class MainViewModel : ObservableObject
     private readonly IInputRecordingService _inputRecorder;
     private readonly ILogger<MainViewModel> _logger;
     private readonly object _settingsSaveSync = new();
+    private readonly SemaphoreSlim _recoveryGate = new(1, 1);
     private readonly ConcurrentDictionary<(string ScriptId, string NodeId), byte> _failedExecutionNodes = new();
     private Task _settingsSaveChain = Task.CompletedTask;
-    private AutomationProject _project = ProjectFactory.CreateNew();
-    private string _activeScriptId = string.Empty;
-    private string? _currentPath;
+    private ProjectSession _session = ProjectFactory.CreateSession();
+    private CancellationTokenSource? _recoverySchedule;
+    private Task? _recoveryTask;
+    private string? _rentedFilePath;
     private string _projectName = "未命名项目";
     private string _stateText = "未运行";
     private string _activeNavigationItem = "scripts";
     private string _currentNodeText = "—";
     private string _elapsedText = "—";
     private int _canvasNodeCount;
-    private bool _dirty;
     private bool _runtimeLaunchInProgress;
     private bool _isProjectOperationInProgress;
     private bool _deferCommandStateNotifications;
@@ -63,11 +67,8 @@ public sealed class MainViewModel : ObservableObject
     private bool _isRecordingStarting;
     private bool _isRecordingFinalizing;
     private bool _editorReadOnlyRequested;
-    private string? _copiedProjectJson;
-    private string? _copiedProjectActiveScriptId;
-    private string? _copiedScriptJson;
-    private string? _copiedScriptSourceProjectId;
-    private string? _copiedScriptSourceId;
+    private CopiedProjectPackage? _copiedProject;
+    private CopiedScriptPackage? _copiedScript;
     private int _recordedActionCount;
     private int _recordingStatusNotificationPending;
     private InputRecordingScope _recordingScope = InputRecordingScope.Screen;
@@ -80,7 +81,6 @@ public sealed class MainViewModel : ObservableObject
     private WorkflowExecutionState _runtimeState = WorkflowExecutionState.Idle;
     private string? _activeRunId;
     private TaskCompletionSource<RuntimeEventPayload>? _runCompletion;
-    private string? _runtimeSnapshotPath;
     private long _lastRuntimeLogSequence;
     private long _lastRuntimeEventSequence;
     private string? _lastRuntimeEventRunId;
@@ -108,9 +108,9 @@ public sealed class MainViewModel : ObservableObject
     private WindowExecutionMode _scriptOperationFlow = WindowExecutionMode.Serial;
     private ScriptInteractionModeValue _scriptInteractionMode = ScriptInteractionModeValue.Foreground;
     private string _activeScriptName = string.Empty;
-    private int _scriptDefaultNodeDelayMs = AutomationScript.DefaultNodeDelayMilliseconds;
+    private int _scriptDefaultNodeDelayMs = 2000;
 
-    public MainViewModel(IEditorBridge editor, RuntimeProcessManager runtime, IProjectStorageService storage,
+    public MainViewModel(IEditorBridge editor, RuntimeProcessManager runtime, IProjectStorageService storage, IProjectRecoveryService recovery,
         ISettingsStorageService settingsStorage, ICanvasBackgroundAssetStore canvasBackgroundAssets, IFileDialogService dialogs, ICoordinatePickerService coordinatePicker,
         IColorPickerService colorPicker,
         IRectanglePickerService rectanglePicker, IImageCaptureService imageCapture,
@@ -119,12 +119,12 @@ public sealed class MainViewModel : ObservableObject
         IPureRunWindowLauncher runtimeLauncher, IInputRecordingService inputRecorder,
         GameFlowLogProvider logProvider, ILogger<MainViewModel> logger)
     {
-        _editor = editor; _runtime = runtime; _storage = storage; _settingsStorage = settingsStorage;
+        _editor = editor; _runtime = runtime; _storage = storage; _recovery = recovery; _settingsStorage = settingsStorage;
         _canvasBackgroundAssets = canvasBackgroundAssets;
         _dialogs = dialogs; _coordinatePicker = coordinatePicker; _colorPicker = colorPicker; _rectanglePicker = rectanglePicker; _imageCapture = imageCapture;
         _coordinatePickMode = coordinatePickMode; _windowSelection = windowSelection; _windows = windows; _relativeCoordinatePicker = relativeCoordinatePicker; _runtimeLauncher = runtimeLauncher; _inputRecorder = inputRecorder; _logger = logger;
         ToolboxGroups = NodeCatalog.Groups;
-        EnsureScriptModel(_project);
+        EnsureSessionScripts();
         InitializeCommands();
         SubscribeToEvents(logProvider);
         RestoreLogEntries(logProvider);
@@ -153,7 +153,7 @@ public sealed class MainViewModel : ObservableObject
     public IReadOnlyList<ToolboxGroup> ToolboxGroups { get; }
     public AppSettings Settings { get; private set; } = new();
     public string ProjectName { get => _projectName; private set => Set(ref _projectName, value); }
-    public string ActiveScriptId => ActiveScript.Id;
+    public string ActiveScriptId => ActiveScript.Identity.Id;
     public string ActiveScriptName
     {
         get => _activeScriptName;
@@ -161,14 +161,14 @@ public sealed class MainViewModel : ObservableObject
         {
             var normalized = NormalizeScriptName(value);
             if (!Set(ref _activeScriptName, normalized)) return;
-            ActiveScript.Name = normalized;
-            var listItem = Scripts.FirstOrDefault(script => script.Id == ActiveScript.Id);
+            ActiveScript.Identity.Name = normalized;
+            var listItem = Scripts.FirstOrDefault(script => script.Id == ActiveScript.Identity.Id);
             if (listItem is not null) listItem.Name = normalized;
             MarkScriptSettingsChanged();
         }
     }
-    public string CurrentFileName => _currentPath is null ? "未保存项目.gflow" : Path.GetFileName(_currentPath);
-    public string CurrentPathText => _currentPath ?? "尚未保存到磁盘";
+    public string CurrentFileName => _session.FilePath is null ? "未保存项目.oss" : Path.GetFileName(_session.FilePath);
+    public string CurrentPathText => _session.FilePath ?? "尚未保存到磁盘";
     public string StateText { get => _stateText; private set => Set(ref _stateText, value); }
     public string CurrentNodeText { get => _currentNodeText; private set => Set(ref _currentNodeText, value); }
     public string ElapsedText { get => _elapsedText; private set => Set(ref _elapsedText, value); }
@@ -232,7 +232,7 @@ public sealed class MainViewModel : ObservableObject
         set
         {
             if (!Set(ref _scriptWindowScopeEnabled, value)) return;
-            ActiveScript.WindowScope.Enabled = value;
+            ActiveScript.Workflow.Settings.WindowScope.Enabled = value;
             Raise(nameof(UseWholeScreen));
             MarkScriptSettingsChanged();
         }
@@ -249,12 +249,12 @@ public sealed class MainViewModel : ObservableObject
     public string ScriptWindowMatchPattern
     {
         get => _scriptWindowMatchPattern;
-        set { if (Set(ref _scriptWindowMatchPattern, value)) { ActiveScript.WindowScope.MatchPattern = value; MarkScriptSettingsChanged(); } }
+        set { if (Set(ref _scriptWindowMatchPattern, value)) { ActiveScript.Workflow.Settings.WindowScope.MatchPattern = value; MarkScriptSettingsChanged(); } }
     }
     public string ScriptWindowExcludePattern
     {
         get => _scriptWindowExcludePattern;
-        set { if (Set(ref _scriptWindowExcludePattern, value)) { ActiveScript.WindowScope.ExcludePattern = value; MarkScriptSettingsChanged(); } }
+        set { if (Set(ref _scriptWindowExcludePattern, value)) { ActiveScript.Workflow.Settings.WindowScope.ExcludePattern = value; MarkScriptSettingsChanged(); } }
     }
     public WindowExecutionMode ScriptOperationFlow
     {
@@ -263,7 +263,7 @@ public sealed class MainViewModel : ObservableObject
         {
             var normalized = NormalizeOperationFlow(ScriptInteractionMode, value);
             if (!Set(ref _scriptOperationFlow, normalized)) return;
-            ActiveScript.WindowScope.ExecutionMode = normalized;
+            ActiveScript.Workflow.Settings.WindowScope.ExecutionMode = normalized;
             Raise(nameof(ScriptOperationFlowDescription));
             MarkScriptSettingsChanged();
         }
@@ -276,12 +276,12 @@ public sealed class MainViewModel : ObservableObject
         set
         {
             if (!Set(ref _scriptInteractionMode, value)) return;
-            ActiveScript.InteractionMode = value;
+            ActiveScript.Workflow.Settings.InteractionMode = value;
             var normalizedFlow = NormalizeOperationFlow(value, _scriptOperationFlow);
             if (_scriptOperationFlow != normalizedFlow)
             {
                 _scriptOperationFlow = normalizedFlow;
-                ActiveScript.WindowScope.ExecutionMode = normalizedFlow;
+                ActiveScript.Workflow.Settings.WindowScope.ExecutionMode = normalizedFlow;
                 Raise(nameof(ScriptOperationFlow));
             }
             Raise(nameof(OperationFlowModes));
@@ -295,7 +295,7 @@ public sealed class MainViewModel : ObservableObject
         set
         {
             var normalized = Math.Clamp(value, 0, 60000);
-            if (Set(ref _scriptDefaultNodeDelayMs, normalized)) { ActiveScript.DefaultNodeDelayMs = normalized; MarkScriptSettingsChanged(); }
+            if (Set(ref _scriptDefaultNodeDelayMs, normalized)) { ActiveScript.Workflow.Settings.DefaultNodeDelayMs = normalized; MarkScriptSettingsChanged(); }
         }
     }
     public GridLength ToolboxPaneWidth { get => _toolboxPaneWidth; set { if (Set(ref _toolboxPaneWidth, value)) Raise(nameof(LeftSidebarWidth)); } }
@@ -422,8 +422,8 @@ public sealed class MainViewModel : ObservableObject
                 Settings.CanvasAppearanceCustomPresets));
         ApplyPaneLayout();
         ApplyStepLayout();
-        ProjectName = _project.Project.Name;
-        if (_editor.IsReady) await _editor.SendAsync("initialize_editor", CreateEditorSnapshot(ActiveScript));
+        ProjectName = _session.Project.Metadata.Name;
+        if (_editor.IsReady) await _editor.SendAsync(EditorProtocol.LoadScriptDocument, CreateEditorDocument(ActiveScript));
     }
 
     public Task LoadStartupProjectAsync(string path) =>
@@ -438,7 +438,7 @@ public sealed class MainViewModel : ObservableObject
         if (!_runtimeLaunchInProgress
             && (_isRecordingStarting || _isRecordingFinalizing || _isProjectOperationInProgress))
             return false;
-        if (!_runtimeLaunchInProgress && _dirty && !_dialogs.ConfirmDiscardChanges()) return false;
+        if (!_runtimeLaunchInProgress && _session.HasUnsavedChanges && !_dialogs.ConfirmDiscardChanges()) return false;
         if (!_runtimeLaunchInProgress
             && (_isRecordingStarting || _isRecordingFinalizing || _isProjectOperationInProgress))
             return false;
@@ -458,6 +458,8 @@ public sealed class MainViewModel : ObservableObject
         CapturePaneLayout();
         PersistSettings();
         await WaitForPendingSettingsSavesAsync();
+        CancelRecoverySchedule();
+        await CloseCurrentSessionAsync();
     }
 
     private async void OnEditorMessage(object? sender, EditorMessage message)
@@ -467,12 +469,20 @@ public sealed class MainViewModel : ObservableObject
             switch (message.Type)
             {
                   case "editor_ready":
-                      await _editor.SendAsync("initialize_editor", CreateEditorSnapshot(ActiveScript));
+                      await _editor.SendAsync(EditorProtocol.LoadScriptDocument, CreateEditorDocument(ActiveScript));
                       await SyncCanvasAppearanceAsync(Settings.CanvasAppearance);
                       if (_editorReadOnlyRequested)
                           await SetEditorReadOnlyAsync(true);
                       break;
-                  case "workflow_changed": _dirty = true; break;
+                  case "document_changed":
+                      if (message.Payload.ValueKind == JsonValueKind.Object
+                          && message.Payload.TryGetProperty("scriptId", out var changedScriptId)
+                          && changedScriptId.GetString() == ActiveScriptId)
+                      {
+                          _session.Touch();
+                          ScheduleRecoverySnapshot();
+                      }
+                      break;
                   case "editor_error":
                       _logger.LogError("Editor reported an error: {Payload}", message.Payload.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? "unknown" : message.Payload.GetRawText());
                       break;
@@ -535,6 +545,10 @@ public sealed class MainViewModel : ObservableObject
     private void ReadSelection(JsonElement payload)
     {
         if (payload.ValueKind == JsonValueKind.Null || payload.ValueKind == JsonValueKind.Undefined) { SelectedNode = null; IsScriptPropertiesVisible = false; return; }
+        if (payload.TryGetProperty("scriptId", out var selectedScriptId)
+            && selectedScriptId.ValueKind == JsonValueKind.String
+            && !string.Equals(selectedScriptId.GetString(), ActiveScriptId, StringComparison.Ordinal))
+            return;
         IsScriptPropertiesVisible = false;
         var data = payload.GetProperty("data");
         var selected = new SelectedNodeViewModel { Id = payload.GetProperty("nodeId").GetString()!, Type = payload.GetProperty("nodeType").GetString()!, DisplayName = data.GetProperty("displayName").GetString() ?? string.Empty };
@@ -675,15 +689,23 @@ public sealed class MainViewModel : ObservableObject
     {
         WindowBounds? bounds = window is null ? null : _windows.GetWindowBounds(window.Handle);
         CaptureRegion region;
-        string path;
+        string assetId;
 
         try
         {
             if (await _rectanglePicker.PickAndCaptureAsync(bounds) is not { } selection) return;
 
             region = selection.Region;
-            path = _imageCapture.CreatePrivateTemplatePath();
-            await _imageCapture.SaveAsync(selection.Frame, path);
+            var png = await _imageCapture.EncodePngAsync(selection.Frame);
+            var asset = await _session.Assets.CreateAsync(
+                $"{ActiveScript.Identity.Name} 图片模板 {DateTime.Now:HH:mm:ss}",
+                "imageTemplate",
+                png,
+                CancellationToken.None);
+            SyncProjectAssets();
+            assetId = asset.Id;
+            _session.Touch();
+            ScheduleRecoverySnapshot();
         }
         catch (Exception exception)
         {
@@ -701,7 +723,7 @@ public sealed class MainViewModel : ObservableObject
             SetParameter("y", y);
             SetParameter("width", region.Width);
             SetParameter("height", region.Height);
-            SetParameter("templatePath", path);
+            SetParameter("imageAssetId", assetId);
         });
     }
 
@@ -751,75 +773,107 @@ public sealed class MainViewModel : ObservableObject
 
     private async Task NewAsync()
     {
-        if (_dirty && !_dialogs.ConfirmDiscardChanges()) return;
-        _project = ProjectFactory.CreateNew(); EnsureScriptModel(_project);
-        _currentPath = null; _dirty = false; ProjectName = _project.Project.Name; Raise(nameof(CurrentFileName)); Raise(nameof(CurrentPathText)); SelectedNode = null; IsScriptPropertiesVisible = false;
-        await _editor.SendAsync("import_workflow", CreateEditorSnapshot(ActiveScript));
+        if (_session.HasUnsavedChanges && !_dialogs.ConfirmDiscardChanges()) return;
+        CancelRecoverySchedule();
+        await CloseCurrentSessionAsync();
+        _session = ProjectFactory.CreateSession();
+        ProjectName = _session.Project.Metadata.Name;
+        Raise(nameof(CurrentFileName));
+        Raise(nameof(CurrentPathText));
+        SelectedNode = null;
+        IsScriptPropertiesVisible = false;
+        await _editor.SendAsync(EditorProtocol.LoadScriptDocument, CreateEditorDocument(ActiveScript));
         if (IsProjectFilesPaneVisible) ToggleProjectFilesPane();
     }
 
     private async Task CopyProjectAsync()
     {
-        var project = await ExportAsync();
-        _copiedProjectJson = JsonSerializer.Serialize(project, ProjectJson.Options);
-        _copiedProjectActiveScriptId = _activeScriptId;
+        var project = await CommitActiveEditorAsync();
+        SyncProjectAssets();
+        var storeSnapshot = _session.Assets.ExportSnapshot();
+        var blobs = storeSnapshot.Blobs.ToDictionary(blob => blob.ContentHash, StringComparer.Ordinal);
+        var assets = new List<CopiedAsset>();
+        foreach (var asset in project.Assets)
+        {
+            if (!blobs.TryGetValue(asset.ContentHash, out var blob)) continue;
+            assets.Add(new CopiedAsset(
+                new ProjectAsset
+                {
+                    Id = asset.Id,
+                    Name = asset.Name,
+                    Type = asset.Type,
+                    ContentHash = asset.ContentHash,
+                    Format = asset.Format,
+                    SizeBytes = asset.SizeBytes,
+                    Width = asset.Width,
+                    Height = asset.Height
+                },
+                blob.Content.ToArray()));
+        }
+        _copiedProject = new CopiedProjectPackage(ProjectJson.Clone(project), assets, ActiveScriptId);
         RaiseCommandStates();
-        _logger.LogInformation("已复制项目 {ProjectName}", project.Project.Name);
+        _logger.LogInformation("已复制项目 {ProjectName}", project.Metadata.Name);
     }
 
     private async Task PasteProjectAsync()
     {
-        if (string.IsNullOrWhiteSpace(_copiedProjectJson)) return;
-        if (_dirty && !_dialogs.ConfirmDiscardChanges()) return;
-
-        var project = JsonSerializer.Deserialize<AutomationProject>(_copiedProjectJson, ProjectJson.Options)
-            ?? throw new InvalidDataException("复制的项目内容为空。");
+        if (_copiedProject is null) return;
+        if (_session.HasUnsavedChanges && !_dialogs.ConfirmDiscardChanges()) return;
+        var package = _copiedProject;
+        var project = ProjectJson.Clone(package.Project);
         var now = DateTimeOffset.UtcNow;
-        project.Project.Id = $"project-{Guid.NewGuid():N}";
-        project.Project.Name = CreateProjectCopyName(project.Project.Name);
-        project.Project.CreatedAt = now;
-        project.Project.UpdatedAt = now;
+        project.Metadata.Id = PersistentIds.NewProjectId();
+        project.Metadata.Name = CreateProjectCopyName(project.Metadata.Name);
+        project.Metadata.CreatedAt = now;
+        project.Metadata.UpdatedAt = now;
 
         if (project.Scripts.Count == 0)
             throw new InvalidDataException("复制的项目不包含脚本。");
-        foreach (var script in project.Scripts)
+        var copiedStore = new ProjectAssetStore();
+        try
         {
-            script.WindowScope ??= new();
-            script.DefaultNodeDelayMs = Math.Clamp(script.DefaultNodeDelayMs, 0, 60000);
+            var assetIdMap = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var copiedAsset in package.Assets)
+            {
+                var restored = copiedStore.CopyAsset(copiedAsset.Asset, copiedAsset.Content);
+                assetIdMap[copiedAsset.Asset.Id] = restored.Id;
+            }
+            var activeScriptId = RegenerateCopiedProjectIds(project, package.ActiveScriptId, assetIdMap);
+            project.Assets = copiedStore.Assets.ToList();
+            var candidateSession = new ProjectSession(project, copiedStore, filePath: null, revision: 1, savedRevision: 0);
+            var activeScript = project.FindScript(activeScriptId) ?? project.Scripts[0];
+            var document = EditorDocumentMapper.Create(project, activeScript, candidateSession.Revision);
+            await ImportEditorDocumentAsync(document);
+            await CloseCurrentSessionAsync();
+            _session = candidateSession;
+            copiedStore = null!;
+            SelectedNode = null;
+            IsScriptPropertiesVisible = false;
+            RefreshScripts();
+            RefreshScriptSettings();
+            ProjectName = project.Metadata.Name;
+            Raise(nameof(CurrentFileName));
+            Raise(nameof(CurrentPathText));
+            _logger.LogInformation("已粘贴项目副本 {ProjectName}", project.Metadata.Name);
+            if (IsProjectFilesPaneVisible) ToggleProjectFilesPane();
         }
-        var activeScript = project.Scripts.FirstOrDefault(
-            script => script.Id == _copiedProjectActiveScriptId) ?? project.Scripts[0];
-        project.SetActiveScript(activeScript);
-
-        // 编辑器确认导入成功后再替换当前项目，失败时原项目与画布保持一致。
-        await ImportEditorWorkflowAsync(CreateEditorSnapshot(project, activeScript));
-        _project = project;
-        _activeScriptId = activeScript.Id;
-        SyncRuntimeScriptView(activeScript);
-        RefreshScripts();
-        RefreshScriptSettings();
-        _currentPath = null;
-        _dirty = true;
-        ProjectName = _project.Project.Name;
-        Raise(nameof(CurrentFileName));
-        Raise(nameof(CurrentPathText));
-        SelectedNode = null;
-        IsScriptPropertiesVisible = false;
-        _logger.LogInformation("已粘贴项目副本 {ProjectName}", _project.Project.Name);
-        if (IsProjectFilesPaneVisible) ToggleProjectFilesPane();
+        finally
+        {
+            copiedStore?.Dispose();
+        }
     }
 
     private async Task OpenAsync()
     {
-        if (_dirty && !_dialogs.ConfirmDiscardChanges()) return;
+        if (_session.HasUnsavedChanges && !_dialogs.ConfirmDiscardChanges()) return;
         var path = _dialogs.OpenProject(Settings.DefaultProjectDirectory); if (path is null) return;
         await LoadProjectAsync(path);
     }
 
     private async Task OpenSampleAsync()
     {
-        if (_dirty && !_dialogs.ConfirmDiscardChanges()) return;
-        var path = Path.Combine(AppContext.BaseDirectory, "samples", "basic-example.gflow");
+        if (_session.HasUnsavedChanges && !_dialogs.ConfirmDiscardChanges()) return;
+        var path = Path.Combine(AppContext.BaseDirectory, "samples", "basic-example.oss");
         if (!File.Exists(path)) { _dialogs.ShowError("找不到示例项目文件。"); return; }
         await LoadProjectAsync(path, false);
     }
@@ -831,9 +885,40 @@ public sealed class MainViewModel : ObservableObject
     {
         try
         {
-            var project = await _storage.LoadAsync(path, CancellationToken.None);
-            ApplyLoadedProject(project, path, rememberPath, markDirty);
-            await _editor.SendAsync("import_workflow", CreateEditorSnapshot(ActiveScript));
+            var sessionId = Guid.NewGuid().ToString("N");
+            var opened = await _storage.OpenProjectAsync(path, sessionId, CancellationToken.None);
+            var recovery = markDirty ? null : await _recovery.FindRecoveryAsync(path, CancellationToken.None);
+            if (recovery is not null)
+            {
+                var recovered = await _storage.LoadProjectAsync(recovery.RecoveryPath, CancellationToken.None);
+                opened.Assets.Dispose();
+                opened = recovered with
+                {
+                    FilePath = opened.FilePath,
+                    RecoveredFromBackup = false
+                };
+                _logger.LogWarning("已恢复 {Path} 的未保存恢复快照", path);
+            }
+            var revision = recovery is null ? 1 : Math.Max(1, recovery.Revision);
+            var savedRevision = recovery is null && !markDirty ? revision : 0;
+            var session = new ProjectSession(
+                opened.Project,
+                opened.Assets,
+                rememberPath ? opened.FilePath : null,
+                sessionId,
+                revision,
+                savedRevision);
+            if (opened.RecoveredFromBackup) _logger.LogWarning("项目 {Path} 主文件无效，已从 .bak 恢复", path);
+            await CloseCurrentSessionAsync();
+            _session = session;
+            _rentedFilePath = opened.FilePath;
+            RefreshScripts();
+            RefreshScriptSettings();
+            ProjectName = opened.Project.Metadata.Name;
+            Raise(nameof(CurrentFileName));
+            Raise(nameof(CurrentPathText));
+            SelectedNode = null;
+            await _editor.SendAsync(EditorProtocol.LoadScriptDocument, CreateEditorDocument(ActiveScript));
             _logger.LogInformation("已打开项目 {Path}", path);
             if (IsProjectFilesPaneVisible) ToggleProjectFilesPane();
         }
@@ -844,11 +929,35 @@ public sealed class MainViewModel : ObservableObject
     {
         try
         {
-            var project = await ExportAsync();
+            var project = await CommitActiveEditorAsync();
+            SyncProjectAssets();
             var path = ResolveSavePath(saveAs);
             if (path is null) return;
-            await _storage.SaveAsync(project, path, CancellationToken.None);
-            ApplySavedProject(project, path);
+            var revision = _session.Revision;
+            _session.BeginSave();
+            try
+            {
+                var receipt = await _storage.SaveProjectAsync(
+                    new ProjectSaveRequest(_session.SessionId, path, revision, ProjectJson.Clone(project), _session.Assets),
+                    CancellationToken.None);
+                var previousOwnedPath = _rentedFilePath;
+                _session.MarkSaved(receipt.Revision, receipt.FilePath);
+                _rentedFilePath = receipt.FilePath;
+                if (previousOwnedPath is not null
+                    && !string.Equals(previousOwnedPath, receipt.FilePath, StringComparison.OrdinalIgnoreCase))
+                    await _storage.ReleaseProjectAsync(previousOwnedPath, _session.SessionId);
+                CancelRecoverySchedule();
+                await WaitForRecoveryTaskAsync();
+                if (_session.FilePath is not null)
+                    await _recovery.DeleteRecoveryAsync(_session.FilePath, CancellationToken.None);
+                RefreshSessionState();
+                if (_session.HasUnsavedChanges) ScheduleRecoverySnapshot();
+            }
+            catch
+            {
+                _session.CancelSave();
+                throw;
+            }
         }
         catch (Exception ex) { ReportOperationError(ex, "保存项目失败"); }
     }
@@ -857,18 +966,16 @@ public sealed class MainViewModel : ObservableObject
     {
         try
         {
-            var project = await ExportAsync();
+            var project = await CommitActiveEditorAsync();
+            SyncProjectAssets();
             _failedExecutionNodes.Clear();
             await _editor.SendAsync("clear_execution_state");
-            if (!await ValidateForRunAsync(project)) return;
-            await ExecuteWorkflowAsync(project, Guid.NewGuid().ToString("N"));
+            var snapshot = await CreateExecutionSnapshotAsync(project);
+            if (!await ValidateForRunAsync(snapshot)) return;
+            await ExecuteWorkflowAsync(snapshot, Guid.NewGuid().ToString("N"));
         }
         catch (Exception ex) { ReportOperationError(ex, "运行失败"); }
-        finally
-        {
-            DeleteRuntimeSnapshot();
-            await FinishRunAsync();
-        }
+        finally { await FinishRunAsync(); }
     }
 
     private async Task SwitchToRunnerAsync()
@@ -877,18 +984,17 @@ public sealed class MainViewModel : ObservableObject
 
         try
         {
-            var project = await ExportAsync();
-            if (!await ValidateForRunAsync(project)) return;
-            if (_dirty || _currentPath is null)
+            var project = await CommitActiveEditorAsync();
+            SyncProjectAssets();
+            var snapshot = await CreateExecutionSnapshotAsync(project);
+            if (!await ValidateForRunAsync(snapshot)) return;
+            if (_session.HasUnsavedChanges || _session.FilePath is null)
             {
                 await SaveAsync(false);
-                if (_dirty || _currentPath is null) return;
-                project = _project;
+                if (_session.HasUnsavedChanges || _session.FilePath is null) return;
             }
-            // 切换只把项目快照交给运行器，执行必须由运行器内的用户命令发起。
-            await _runtimeLauncher.LaunchAsync(project, _currentPath, CancellationToken.None);
+            await _runtimeLauncher.LaunchAsync(_session.FilePath, _session.FilePath, ActiveScriptId, CancellationToken.None);
             _runtimeLaunchInProgress = true;
-            DeleteRuntimeSnapshot();
             await PrepareForCloseAsync();
             if (Application.Current is App app)
                 await app.ShutdownHostAsync();
@@ -896,10 +1002,8 @@ public sealed class MainViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            DeleteRuntimeSnapshot();
             ReportOperationError(exception, "切换到运行器失败");
         }
-        finally { DeleteRuntimeSnapshot(); }
     }
 
     private Task TogglePauseResumeAsync() => _runtimeState switch
@@ -936,12 +1040,12 @@ public sealed class MainViewModel : ObservableObject
         try
         {
             await SetEditorReadOnlyAsync(true);
-            await ExportAsync();
+            await CommitActiveEditorAsync();
             _recordingScope = mode == CoordinatePickMode.Window
                 ? InputRecordingScope.Window
                 : InputRecordingScope.Screen;
             _recordingWindow = window;
-            _recordingScriptId = ActiveScript.Id;
+            _recordingScriptId = ActiveScript.Identity.Id;
             _recordingTargetEndNodeId = ResolveRecordingTargetEndNodeId();
             _inputRecorder.Start(new InputRecordingOptions
             {
@@ -994,7 +1098,7 @@ public sealed class MainViewModel : ObservableObject
             {
                 if (_recordingScriptId is null
                     || _recordingTargetEndNodeId is null
-                    || ActiveScript.Id != _recordingScriptId)
+                    || ActiveScript.Identity.Id != _recordingScriptId)
                     throw new InvalidOperationException("录制期间当前脚本发生变化，无法安全追加录制步骤。");
 
                 var current = ActiveScript;
@@ -1009,19 +1113,19 @@ public sealed class MainViewModel : ObservableObject
                         RecordWaitTime = Settings.RecordWaitTimeDuringRecording,
                         MergeKeyboardInput = Settings.MergeContinuousKeyboardInput
                     });
-                await ImportEditorWorkflowAsync(candidate);
-                var scriptIndex = _project.Scripts.FindIndex(script => script.Id == current.Id);
+                await ImportEditorDocumentAsync(EditorDocumentMapper.Create(_session.Project, candidate, _session.Revision));
+                var scriptIndex = _session.Project.Scripts.FindIndex(script => script.Identity.Id == current.Identity.Id);
                 if (scriptIndex < 0)
                     throw new InvalidOperationException("找不到录制开始时的当前脚本。");
-                _project.Scripts[scriptIndex] = candidate;
-                _dirty = true;
-                SyncRuntimeScriptView(candidate);
+                _session.Project.Scripts[scriptIndex] = candidate;
+                _session.Touch();
+                ScheduleRecoverySnapshot();
                 RefreshScripts();
                 RefreshScriptSettings();
                 SelectedNode = null;
                 _logger.LogInformation(
                     "录制完成，已向当前脚本 {ScriptName} 追加 {ActionCount} 个操作，范围：{RecordingScope}。",
-                    candidate.Name,
+                    candidate.Identity.Name,
                     actions.Count,
                     RecordingScopeLabel());
             }
@@ -1056,7 +1160,7 @@ public sealed class MainViewModel : ObservableObject
 
     private string ResolveRecordingTargetEndNodeId()
     {
-        var endNodes = ActiveScript.Nodes
+        var endNodes = ActiveScript.Workflow.Nodes
             .Where(node => node.Type == NodeTypes.End)
             .ToArray();
         var selectedEnd = SelectedNode?.Type == NodeTypes.End
@@ -1068,7 +1172,7 @@ public sealed class MainViewModel : ObservableObject
                 endNodes.Length == 0
                     ? "当前脚本没有结束节点，无法追加录制步骤。"
                     : "当前脚本有多个结束节点，请先在画布中选中要追加录制步骤的结束节点。");
-        if (!ActiveScript.Edges.Any(edge => edge.Target == target.Id))
+        if (!ActiveScript.Workflow.Edges.Any(edge => edge.Target == target.Id))
             throw new InvalidOperationException("选中的结束节点没有输入连接，无法追加录制步骤。");
         return target.Id;
     }
@@ -1088,82 +1192,114 @@ public sealed class MainViewModel : ObservableObject
 
     private async Task NewScriptAsync()
     {
-        await ExportAsync();
+        await CommitActiveEditorAsync();
         var name = CreateScriptName();
-        var script = ProjectFactory.CreateScript(name, NextScriptId());
-        _project.Scripts.Add(script);
-        _activeScriptId = script.Id;
-        SyncRuntimeScriptView(script);
+        var script = ProjectFactory.CreateScript(name, PersistentIds.NewScriptId());
+        _session.Project.Scripts.Add(script);
+        _session.SelectScript(script.Identity.Id);
+        _session.Touch();
+        ScheduleRecoverySnapshot();
         RefreshScripts();
         RefreshScriptSettings();
         SelectedNode = null;
         IsScriptPropertiesVisible = true;
-        _dirty = true;
-        await _editor.SendAsync("import_workflow", CreateEditorSnapshot(script));
+        await _editor.SendAsync(EditorProtocol.LoadScriptDocument, CreateEditorDocument(script));
         if (IsScriptListPaneVisible) ToggleScriptListPane();
     }
 
     private async Task CopyScriptAsync(ScriptListItem? item)
     {
         if (item is null) return;
-        await ExportAsync();
-        var script = _project.Scripts.FirstOrDefault(candidate => candidate.Id == item.Id);
+        await CommitActiveEditorAsync();
+        var script = _session.Project.FindScript(item.Id);
         if (script is null) return;
-        _copiedScriptJson = JsonSerializer.Serialize(script, ProjectJson.Options);
-        _copiedScriptSourceProjectId = _project.Project.Id;
-        _copiedScriptSourceId = script.Id;
+        var resources = new List<CopiedAsset>();
+        foreach (var assetId in ProjectAssetReferences.Find(script.Workflow))
+        {
+            var resolved = await _session.Assets.ResolveAsync(assetId, CancellationToken.None);
+            if (resolved is null) continue;
+            var metadata = _session.Project.Assets.FirstOrDefault(asset => asset.Id == assetId);
+            if (metadata is null) continue;
+            resources.Add(new CopiedAsset(ProjectJson.Clone(metadata), resolved.Content.ToArray()));
+        }
+        _copiedScript = new CopiedScriptPackage(
+            ProjectJson.Clone(script),
+            resources,
+            _session.Project.Metadata.Id,
+            script.Identity.Id);
         RaiseCommandStates();
-        _logger.LogInformation("已复制脚本 {ScriptName}", script.Name);
+        _logger.LogInformation("已复制脚本 {ScriptName}", script.Identity.Name);
     }
 
     private async Task PasteScriptAsync()
     {
-        if (string.IsNullOrWhiteSpace(_copiedScriptJson)) return;
-        await ExportAsync();
-        var script = JsonSerializer.Deserialize<AutomationScript>(_copiedScriptJson, ProjectJson.Options)
-            ?? throw new InvalidDataException("复制的脚本内容为空。");
-        var newScriptId = NextScriptId();
+        if (_copiedScript is null) return;
+        await CommitActiveEditorAsync();
+        var package = _copiedScript;
+        var script = ProjectJson.Clone(package.Script);
+        var isSameProject = string.Equals(package.SourceProjectId, _session.Project.Metadata.Id, StringComparison.Ordinal);
+        if (!isSameProject)
+        {
+            var copiedResources = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var resource in package.Resources)
+            {
+                var copied = _session.Assets.CopyAsset(resource.Asset, resource.Content);
+                copiedResources[resource.Asset.Id] = copied.Id;
+            }
+            foreach (var node in script.Workflow.Nodes)
+                foreach (var (name, value) in node.Data.Parameters.ToArray())
+                {
+                    if (name.EndsWith("AssetId", StringComparison.OrdinalIgnoreCase)
+                        && value.ValueKind == JsonValueKind.String
+                        && value.GetString() is { } oldAssetId
+                        && copiedResources.TryGetValue(oldAssetId, out var newAssetId))
+                        node.Data.Parameters[name] = ProjectJson.Element(newAssetId);
+                }
+            SyncProjectAssets();
+        }
+        var newScriptId = PersistentIds.NewScriptId();
+        var nodeIdMap = RegenerateCopiedScriptIds(script, newScriptId);
         RewriteCopiedScriptJumps(
             script,
-            _copiedScriptSourceId,
+            package.SourceScriptId,
             newScriptId,
-            string.Equals(_copiedScriptSourceProjectId, _project.Project.Id, StringComparison.Ordinal));
-        script.Id = newScriptId;
-        script.Name = CreateScriptCopyName(script.Name);
-        script.WindowScope ??= new();
-        script.DefaultNodeDelayMs = Math.Clamp(script.DefaultNodeDelayMs, 0, 60000);
+            isSameProject,
+            nodeIdMap);
+        script.Identity.Id = newScriptId;
+        script.Identity.Name = CreateScriptCopyName(script.Identity.Name);
+        script.Workflow.Settings.WindowScope ??= new();
+        script.Workflow.Settings.DefaultNodeDelayMs = Math.Clamp(script.Workflow.Settings.DefaultNodeDelayMs, 0, 60000);
 
         // 先让编辑器确认新脚本可导入，再提交到项目集合，避免失败后覆盖副本内容。
-        await ImportEditorWorkflowAsync(CreateEditorSnapshot(_project, script));
-        _project.Scripts.Add(script);
-        _activeScriptId = script.Id;
-        SyncRuntimeScriptView(script);
+        await ImportEditorDocumentAsync(EditorDocumentMapper.Create(_session.Project, script, _session.Revision));
+        _session.Project.Scripts.Add(script);
+        _session.SelectScript(script.Identity.Id);
+        _session.Touch();
+        ScheduleRecoverySnapshot();
         RefreshScripts();
         RefreshScriptSettings();
         SelectedNode = null;
         IsScriptPropertiesVisible = true;
-        _dirty = true;
-        _logger.LogInformation("已粘贴脚本副本 {ScriptName}", script.Name);
+        _logger.LogInformation("已粘贴脚本副本 {ScriptName}", script.Identity.Name);
     }
 
     private async Task SelectScriptAsync(ScriptListItem? item)
     {
         if (item is null) return;
-        if (item.Id == _activeScriptId)
+        if (item.Id == ActiveScriptId)
         {
             SelectedNode = null;
             IsScriptPropertiesVisible = true;
             if (IsScriptListPaneVisible) ToggleScriptListPane();
             return;
         }
-        await ExportAsync();
-        var script = _project.Scripts.FirstOrDefault(candidate => candidate.Id == item.Id);
+        await CommitActiveEditorAsync();
+        var script = _session.Project.FindScript(item.Id);
         if (script is null) return;
 
         // 编辑器确认目标脚本导入成功后再切换活动状态，避免模型与画布错位。
-        await ImportEditorWorkflowAsync(CreateEditorSnapshot(_project, script));
-        _activeScriptId = script.Id;
-        SyncRuntimeScriptView(script);
+        await ImportEditorDocumentAsync(EditorDocumentMapper.Create(_session.Project, script, _session.Revision));
+        _session.SelectScript(script.Identity.Id);
         RefreshScripts();
         RefreshScriptSettings();
         SelectedNode = null;
@@ -1183,38 +1319,41 @@ public sealed class MainViewModel : ObservableObject
     private async Task DeleteScriptAsync(ScriptListItem? item)
     {
         if (item is null) return;
-        if (_project.Scripts.Count <= 1) { _dialogs.ShowError("项目至少需要保留一个脚本。"); return; }
-        await ExportAsync();
-        var index = _project.Scripts.FindIndex(script => script.Id == item.Id);
+        if (_session.Project.Scripts.Count <= 1) { _dialogs.ShowError("项目至少需要保留一个脚本。"); return; }
+        await CommitActiveEditorAsync();
+        var index = _session.Project.Scripts.FindIndex(script => script.Identity.Id == item.Id);
         if (index < 0) return;
-        var deletingActive = item.Id == _activeScriptId;
-        _project.Scripts.RemoveAt(index);
+        var deletingActive = item.Id == ActiveScriptId;
+        _session.Project.Scripts.RemoveAt(index);
         if (deletingActive)
         {
-            var next = _project.Scripts[Math.Min(index, _project.Scripts.Count - 1)];
-            _activeScriptId = next.Id;
-            SyncRuntimeScriptView(next);
+            var next = _session.Project.Scripts[Math.Min(index, _session.Project.Scripts.Count - 1)];
+            _session.SelectScript(next.Identity.Id);
             RefreshScriptSettings();
             SelectedNode = null;
             IsScriptPropertiesVisible = false;
-            await _editor.SendAsync("import_workflow", CreateEditorSnapshot(next));
+            await _editor.SendAsync(EditorProtocol.LoadScriptDocument, CreateEditorDocument(next));
         }
         RefreshScripts();
-        _dirty = true;
+        _session.Assets.RemoveUnreferenced(_session.Project);
+        SyncProjectAssets();
+        _session.Touch();
+        ScheduleRecoverySnapshot();
     }
 
-    private async Task<AutomationProject> ExportAsync()
+    private async Task<Project> CommitActiveEditorAsync()
     {
-        var snapshot = await _editor.RequestAsync<WorkflowDocument>("request_workflow_export");
         var script = ActiveScript;
-        script.Variables = snapshot.Variables;
-        script.Nodes = snapshot.Nodes;
-        script.Edges = snapshot.Edges;
-        script.Groups = snapshot.Groups;
-        _project.Project = snapshot.Project;
-        SyncRuntimeScriptView(script);
-        RefreshScripts();
-        return _project;
+        var snapshot = await _editor.RequestAsync<EditorScriptDocument>(
+            EditorProtocol.RequestExportScriptDocument,
+            new { scriptId = script.Identity.Id, revision = _session.Revision });
+        if (EditorDocumentMapper.Apply(snapshot, script, _session.Project.Metadata.Id, script.Identity.Id))
+        {
+            _session.Touch();
+            ScheduleRecoverySnapshot();
+            RefreshScripts();
+        }
+        return _session.Project;
     }
 
     private async Task SetEditorReadOnlyAsync(bool readOnly)
@@ -1227,13 +1366,10 @@ public sealed class MainViewModel : ObservableObject
             throw new InvalidOperationException(response.Error ?? "编辑器未确认只读状态。");
     }
 
-    private Task ImportEditorWorkflowAsync(AutomationScript script) =>
-        ImportEditorWorkflowAsync(CreateEditorSnapshot(script));
-
-    private async Task ImportEditorWorkflowAsync(WorkflowDocument snapshot)
+    private async Task ImportEditorDocumentAsync(EditorScriptDocument snapshot)
     {
         var response = await _editor.RequestAsync<EditorOperationResponse>(
-            "request_import_workflow",
+            EditorProtocol.RequestLoadScriptDocument,
             snapshot);
         if (!response.Success)
             throw new InvalidOperationException(response.Error ?? "编辑器未确认工作流导入。");
@@ -1288,54 +1424,44 @@ public sealed class MainViewModel : ObservableObject
         await SyncCanvasAppearanceAsync(Settings.CanvasAppearance);
     }
 
-    private AutomationScript ActiveScript =>
-        _project.Scripts.First(script => script.Id == _activeScriptId);
+    private Script ActiveScript => _session.ActiveScript
+        ?? throw new InvalidOperationException("当前项目没有活动脚本。");
 
-    private void EnsureScriptModel(AutomationProject project)
+    private void EnsureSessionScripts()
     {
-        if (project.Scripts.Count == 0)
+        if (_session.Project.Scripts.Count == 0)
         {
-            project.Scripts.Add(new AutomationScript
-            {
-                Id = "1",
-                Name = "主流程",
-                Variables = project.Variables,
-                Nodes = project.Nodes,
-                Edges = project.Edges
-            });
+            _session.Project.Scripts.Add(ProjectFactory.CreateScript("主流程", PersistentIds.NewScriptId()));
+            _session.SelectScript(_session.Project.Scripts[0].Identity.Id);
+            _session.Touch();
         }
-
-        foreach (var script in project.Scripts)
+        foreach (var script in _session.Project.Scripts)
         {
-            script.WindowScope ??= new();
-            script.DefaultNodeDelayMs = Math.Clamp(script.DefaultNodeDelayMs, 0, 60000);
+            script.Workflow ??= new Workflow();
+            script.Layout ??= new ScriptLayout();
+            script.Workflow.Settings ??= new WorkflowExecutionSettings();
+            script.Workflow.Settings.WindowScope ??= new ScriptWindowScope();
+            script.Workflow.Settings.DefaultNodeDelayMs = Math.Clamp(script.Workflow.Settings.DefaultNodeDelayMs, 0, 60000);
         }
-
-        if (string.IsNullOrWhiteSpace(_activeScriptId) || project.Scripts.All(script => script.Id != _activeScriptId))
-            _activeScriptId = project.Scripts[0].Id;
-
-        SyncRuntimeScriptView(project.Scripts.First(script => script.Id == _activeScriptId));
+        if (_session.ActiveScript is null)
+            _session.SelectScript(_session.Project.Scripts[0].Identity.Id);
         RefreshScripts();
         RefreshScriptSettings();
-    }
-
-    private void SyncRuntimeScriptView(AutomationScript script)
-    {
-        _project.SetActiveScript(script);
     }
 
     private void RefreshScriptSettings()
     {
         var script = ActiveScript;
-        script.WindowScope ??= new();
-        _activeScriptName = script.Name;
-        _scriptWindowScopeEnabled = script.WindowScope.Enabled;
-        _scriptWindowMatchPattern = script.WindowScope.MatchPattern;
-        _scriptWindowExcludePattern = script.WindowScope.ExcludePattern;
-        _scriptInteractionMode = script.InteractionMode;
-        _scriptOperationFlow = NormalizeOperationFlow(_scriptInteractionMode, script.WindowScope.ExecutionMode);
-        script.WindowScope.ExecutionMode = _scriptOperationFlow;
-        _scriptDefaultNodeDelayMs = Math.Clamp(script.DefaultNodeDelayMs, 0, 60000);
+        var settings = script.Workflow.Settings;
+        settings.WindowScope ??= new();
+        _activeScriptName = script.Identity.Name;
+        _scriptWindowScopeEnabled = settings.WindowScope.Enabled;
+        _scriptWindowMatchPattern = settings.WindowScope.MatchPattern;
+        _scriptWindowExcludePattern = settings.WindowScope.ExcludePattern;
+        _scriptInteractionMode = settings.InteractionMode;
+        _scriptOperationFlow = NormalizeOperationFlow(_scriptInteractionMode, settings.WindowScope.ExecutionMode);
+        settings.WindowScope.ExecutionMode = _scriptOperationFlow;
+        _scriptDefaultNodeDelayMs = Math.Clamp(settings.DefaultNodeDelayMs, 0, 60000);
         Raise(nameof(ActiveScriptName));
         Raise(nameof(ActiveScriptId));
         Raise(nameof(UseWholeScreen));
@@ -1363,35 +1489,23 @@ public sealed class MainViewModel : ObservableObject
 
     private void MarkScriptSettingsChanged()
     {
-        if (_project.Scripts.Count == 0) return;
-        SyncRuntimeScriptView(ActiveScript);
-        _dirty = true;
+        if (_session.Project.Scripts.Count == 0) return;
+        _session.Touch();
+        ScheduleRecoverySnapshot();
     }
 
-    private WorkflowDocument CreateEditorSnapshot(AutomationScript script) =>
-        CreateEditorSnapshot(_project, script);
-
-    private static WorkflowDocument CreateEditorSnapshot(
-        AutomationProject project,
-        AutomationScript script) => new()
-    {
-        SchemaVersion = project.SchemaVersion,
-        Project = project.Project,
-        Variables = script.Variables,
-        Nodes = script.Nodes,
-        Edges = script.Edges,
-        Groups = script.Groups
-    };
+    private EditorScriptDocument CreateEditorDocument(Script script) =>
+        EditorDocumentMapper.Create(_session.Project, script, _session.Revision);
 
     private void RefreshScripts()
     {
-        for (var index = 0; index < _project.Scripts.Count; index++)
+        for (var index = 0; index < _session.Project.Scripts.Count; index++)
         {
-            var script = _project.Scripts[index];
+            var script = _session.Project.Scripts[index];
             var currentIndex = -1;
             for (var candidateIndex = index; candidateIndex < Scripts.Count; candidateIndex++)
             {
-                if (Scripts[candidateIndex].Id != script.Id) continue;
+                if (Scripts[candidateIndex].Id != script.Identity.Id) continue;
                 currentIndex = candidateIndex;
                 break;
             }
@@ -1399,7 +1513,7 @@ public sealed class MainViewModel : ObservableObject
             ScriptListItem item;
             if (currentIndex < 0)
             {
-                item = new ScriptListItem(script.Id, script.Name);
+                item = new ScriptListItem(script.Identity.Id, script.Identity.Name);
                 Scripts.Insert(index, item);
             }
             else
@@ -1408,19 +1522,19 @@ public sealed class MainViewModel : ObservableObject
                 item = Scripts[index];
             }
 
-            item.Name = script.Name;
-            item.IsActive = script.Id == _activeScriptId;
+            item.Name = script.Identity.Name;
+            item.IsActive = script.Identity.Id == ActiveScriptId;
         }
 
-        while (Scripts.Count > _project.Scripts.Count)
+        while (Scripts.Count > _session.Project.Scripts.Count)
             Scripts.RemoveAt(Scripts.Count - 1);
     }
 
     private string CreateScriptName()
     {
-        var index = _project.Scripts.Count + 1;
+        var index = _session.Project.Scripts.Count + 1;
         var name = $"脚本 {index}";
-        while (_project.Scripts.Any(script => string.Equals(script.Name, name, StringComparison.OrdinalIgnoreCase)))
+        while (_session.Project.Scripts.Any(script => string.Equals(script.Identity.Name, name, StringComparison.OrdinalIgnoreCase)))
             name = $"脚本 {++index}";
         return name;
     }
@@ -1437,18 +1551,19 @@ public sealed class MainViewModel : ObservableObject
         var baseName = $"{source} 副本";
         var name = baseName;
         var suffix = 2;
-        while (_project.Scripts.Any(script => string.Equals(script.Name, name, StringComparison.OrdinalIgnoreCase)))
+        while (_session.Project.Scripts.Any(script => string.Equals(script.Identity.Name, name, StringComparison.OrdinalIgnoreCase)))
             name = $"{baseName} ({suffix++})";
         return name;
     }
 
     private static void RewriteCopiedScriptJumps(
-        AutomationScript script,
+        Script script,
         string? sourceScriptId,
         string newScriptId,
-        bool isSameProject)
+        bool isSameProject,
+        IReadOnlyDictionary<string, string> nodeIdMap)
     {
-        foreach (var node in script.Nodes.Where(node => node.Type == NodeTypes.Jump))
+        foreach (var node in script.Workflow.Nodes.Where(node => node.Type == NodeTypes.Jump))
         {
             if (!node.Data.Parameters.TryGetValue("scriptId", out var targetValue)
                 || targetValue.ValueKind != JsonValueKind.String)
@@ -1457,6 +1572,11 @@ public sealed class MainViewModel : ObservableObject
             if (string.Equals(targetScriptId, sourceScriptId, StringComparison.Ordinal))
             {
                 node.Data.Parameters["scriptId"] = ProjectJson.Element(newScriptId);
+                if (node.Data.Parameters.TryGetValue("actionId", out var actionValue)
+                    && actionValue.ValueKind == JsonValueKind.String
+                    && actionValue.GetString() is { } actionId
+                    && nodeIdMap.TryGetValue(actionId, out var newActionId))
+                    node.Data.Parameters["actionId"] = ProjectJson.Element(newActionId);
                 continue;
             }
 
@@ -1466,13 +1586,35 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    private string NextScriptId()
+    private static Dictionary<string, string> RegenerateCopiedScriptIds(Script script, string newScriptId)
     {
-        var next = _project.Scripts
-            .Select(script => int.TryParse(script.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : 0)
-            .DefaultIfEmpty(0)
-            .Max() + 1;
-        return next.ToString(CultureInfo.InvariantCulture);
+        script.Identity.Id = newScriptId;
+        var nodeIdMap = script.Workflow.Nodes.ToDictionary(node => node.Id, _ => PersistentIds.NewNodeId(), StringComparer.Ordinal);
+        foreach (var node in script.Workflow.Nodes)
+        {
+            node.Id = nodeIdMap[node.Id];
+            if (node.Data.Parameters.TryGetValue("actionId", out var actionValue)
+                && actionValue.ValueKind == JsonValueKind.String
+                && actionValue.GetString() is { } actionId
+                && nodeIdMap.TryGetValue(actionId, out var newActionId))
+                node.Data.Parameters["actionId"] = ProjectJson.Element(newActionId);
+        }
+        foreach (var edge in script.Workflow.Edges)
+        {
+            edge.Id = PersistentIds.NewEdgeId();
+            edge.Source = nodeIdMap.GetValueOrDefault(edge.Source, edge.Source);
+            edge.Target = nodeIdMap.GetValueOrDefault(edge.Target, edge.Target);
+        }
+        script.Layout.Nodes = script.Layout.Nodes.ToDictionary(
+            pair => nodeIdMap.GetValueOrDefault(pair.Key, pair.Key),
+            pair => pair.Value,
+            StringComparer.Ordinal);
+        foreach (var group in script.Layout.Groups)
+        {
+            group.Id = PersistentIds.NewGroupId();
+            group.NodeIds = group.NodeIds.Select(id => nodeIdMap.GetValueOrDefault(id, id)).ToList();
+        }
+        return nodeIdMap;
     }
 
     private string NormalizeScriptName(string value)
@@ -1480,7 +1622,8 @@ public sealed class MainViewModel : ObservableObject
         var baseName = string.IsNullOrWhiteSpace(value) ? "未命名脚本" : value.Trim();
         var name = baseName;
         var suffix = 2;
-        while (_project.Scripts.Any(script => script.Id != _activeScriptId && string.Equals(script.Name, name, StringComparison.OrdinalIgnoreCase)))
+        while (_session.Project.Scripts.Any(script => script.Identity.Id != ActiveScriptId
+                                                       && string.Equals(script.Identity.Name, name, StringComparison.OrdinalIgnoreCase)))
             name = $"{baseName} ({suffix++})";
         return name;
     }
@@ -1532,9 +1675,9 @@ public sealed class MainViewModel : ObservableObject
             disableWhileRunning: false);
         DeleteScriptCommand = CreateAsyncCommand(item => ExecuteProjectOperationAsync(() => DeleteScriptAsync(item as ScriptListItem)), _ => IsProjectEditingEnabled);
         CopyProjectCommand = CreateAsyncCommand(_ => ExecuteProjectOperationAsync(CopyProjectAsync), _ => IsProjectEditingEnabled);
-        PasteProjectCommand = CreateAsyncCommand(_ => ExecuteProjectOperationAsync(PasteProjectAsync), _ => IsProjectEditingEnabled && !string.IsNullOrWhiteSpace(_copiedProjectJson));
+        PasteProjectCommand = CreateAsyncCommand(_ => ExecuteProjectOperationAsync(PasteProjectAsync), _ => IsProjectEditingEnabled && _copiedProject is not null);
         CopyScriptCommand = CreateAsyncCommand(item => ExecuteProjectOperationAsync(() => CopyScriptAsync(item as ScriptListItem)), item => IsProjectEditingEnabled && item is ScriptListItem);
-        PasteScriptCommand = CreateAsyncCommand(_ => ExecuteProjectOperationAsync(PasteScriptAsync), _ => IsProjectEditingEnabled && !string.IsNullOrWhiteSpace(_copiedScriptJson));
+        PasteScriptCommand = CreateAsyncCommand(_ => ExecuteProjectOperationAsync(PasteScriptAsync), _ => IsProjectEditingEnabled && _copiedScript is not null);
         SettingsCommand = CreateAsyncCommand(_ => EditSettingsAsync(), _ => !IsRecording && !_isProjectOperationInProgress);
         HelpCommand = new RelayCommand(_ => _dialogs.ShowHelp());
         ToggleProjectFilesPaneCommand = new RelayCommand(_ => ToggleProjectFilesPane());
@@ -1657,20 +1800,20 @@ public sealed class MainViewModel : ObservableObject
         CurrentNodeText = snapshot.CurrentNodeName ?? snapshot.CurrentNodeId ?? "—";
         _failedExecutionNodes.Clear();
         ObserveTask(_editor.SendAsync("clear_execution_state"), "清除旧的节点运行状态失败");
-        foreach (var node in snapshot.Nodes.Where(node => string.Equals(node.ScriptId, _activeScriptId, StringComparison.Ordinal)))
+        foreach (var node in snapshot.Nodes.Where(node => string.Equals(node.ScriptId, ActiveScriptId, StringComparison.Ordinal)))
         {
             var key = (node.ScriptId, node.NodeId);
             switch (node.State)
             {
                 case "Running":
-                    ObserveTask(_editor.SendAsync("highlight_node", new { nodeId = node.NodeId }), "恢复运行节点状态失败");
+                    ObserveTask(_editor.SendAsync("highlight_node", new { scriptId = node.ScriptId, nodeId = node.NodeId }), "恢复运行节点状态失败");
                     break;
                 case "Completed":
-                    ObserveTask(_editor.SendAsync("mark_node_success", new { nodeId = node.NodeId }), "恢复成功节点状态失败");
+                    ObserveTask(_editor.SendAsync("mark_node_success", new { scriptId = node.ScriptId, nodeId = node.NodeId }), "恢复成功节点状态失败");
                     break;
                 case "Failed":
                     _failedExecutionNodes.TryAdd(key, 0);
-                    ObserveTask(_editor.SendAsync("mark_node_error", new { nodeId = node.NodeId }), "恢复失败节点状态失败");
+                    ObserveTask(_editor.SendAsync("mark_node_error", new { scriptId = node.ScriptId, nodeId = node.NodeId }), "恢复失败节点状态失败");
                     break;
             }
         }
@@ -1726,26 +1869,26 @@ public sealed class MainViewModel : ObservableObject
             case RuntimeEvents.NodeStarted:
                 if (payload.NodeId is { } startedId)
                 {
-                    var key = (payload.ScriptId ?? _activeScriptId, startedId);
+                    var key = (payload.ScriptId ?? ActiveScriptId, startedId);
                     if (_failedExecutionNodes.ContainsKey(key)) break;
                     CurrentNodeText = payload.NodeName ?? startedId;
-                    if (string.Equals(key.Item1, _activeScriptId, StringComparison.Ordinal))
-                        ObserveTask(_editor.SendAsync("highlight_node", new { nodeId = startedId }), "同步节点运行状态失败");
+                    if (string.Equals(key.Item1, ActiveScriptId, StringComparison.Ordinal))
+                        ObserveTask(_editor.SendAsync("highlight_node", new { scriptId = key.Item1, nodeId = startedId }), "同步节点运行状态失败");
                 }
                 break;
             case RuntimeEvents.NodeCompleted:
-                var completedKey = (payload.ScriptId ?? _activeScriptId, payload.NodeId ?? string.Empty);
+                var completedKey = (payload.ScriptId ?? ActiveScriptId, payload.NodeId ?? string.Empty);
                 if (payload.NodeId is { } completedId && !_failedExecutionNodes.ContainsKey(completedKey)
-                    && string.Equals(completedKey.Item1, _activeScriptId, StringComparison.Ordinal))
-                    ObserveTask(_editor.SendAsync("mark_node_success", new { nodeId = completedId }), "同步节点成功状态失败");
+                    && string.Equals(completedKey.Item1, ActiveScriptId, StringComparison.Ordinal))
+                    ObserveTask(_editor.SendAsync("mark_node_success", new { scriptId = completedKey.Item1, nodeId = completedId }), "同步节点成功状态失败");
                 break;
             case RuntimeEvents.NodeFailed:
                 if (payload.NodeId is { } failedId)
                 {
-                    var failedKey = (payload.ScriptId ?? _activeScriptId, failedId);
+                    var failedKey = (payload.ScriptId ?? ActiveScriptId, failedId);
                     _failedExecutionNodes.TryAdd(failedKey, 0);
-                    if (string.Equals(failedKey.Item1, _activeScriptId, StringComparison.Ordinal))
-                        ObserveTask(_editor.SendAsync("mark_node_error", new { nodeId = failedId }), "同步节点失败状态失败");
+                    if (string.Equals(failedKey.Item1, ActiveScriptId, StringComparison.Ordinal))
+                        ObserveTask(_editor.SendAsync("mark_node_error", new { scriptId = failedKey.Item1, nodeId = failedId }), "同步节点失败状态失败");
                 }
                 if (payload.Error is { Length: > 0 } nodeError) _logger.LogError("节点执行失败：{Error}", nodeError);
                 break;
@@ -2088,51 +2231,50 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    private void ApplyLoadedProject(
-        AutomationProject project,
-        string path,
-        bool rememberPath,
-        bool markDirty = false)
+    private string? ResolveSavePath(bool saveAs) =>
+        saveAs || _session.FilePath is null ? _dialogs.SaveProject(_session.FilePath) : _session.FilePath;
+
+    private void SyncProjectAssets() =>
+        _session.Project.Assets = _session.Assets.ExportSnapshot().Assets.ToList();
+
+    private void RefreshSessionState()
     {
-        _project = project; _activeScriptId = string.Empty; EnsureScriptModel(_project);
-        _currentPath = rememberPath ? path : null; _dirty = markDirty; Raise(nameof(CurrentFileName)); Raise(nameof(CurrentPathText));
-        ProjectName = project.Project.Name; SelectedNode = null;
+        ProjectName = _session.Project.Metadata.Name;
+        Raise(nameof(CurrentFileName));
+        Raise(nameof(CurrentPathText));
+        RaiseCommandStates();
     }
 
-    private string? ResolveSavePath(bool saveAs) => saveAs || _currentPath is null ? _dialogs.SaveProject(_currentPath) : _currentPath;
+    private Task<ExecutionSnapshot> CreateExecutionSnapshotAsync(Project project) =>
+        ExecutionSnapshotBuilder.CreateAsync(
+            project,
+            _session.Assets,
+            ActiveScriptId,
+            _session.Revision,
+            CancellationToken.None);
 
-    private void ApplySavedProject(AutomationProject project, string path)
+    private async Task<bool> ValidateForRunAsync(ExecutionSnapshot snapshot)
     {
-        _project = project; EnsureScriptModel(_project);
-        _currentPath = path; _dirty = false; Raise(nameof(CurrentFileName)); Raise(nameof(CurrentPathText)); ProjectName = project.Project.Name;
-    }
-
-    private async Task<bool> ValidateForRunAsync(AutomationProject project)
-    {
-        DeleteRuntimeSnapshot();
-        var directory = Path.Combine(Path.GetTempPath(), "GameFlowStudio", "runtime-snapshots");
-        Directory.CreateDirectory(directory);
-        _runtimeSnapshotPath = Path.Combine(directory, $"run-{Guid.NewGuid():N}.gflow");
-        await _storage.SaveAsync(project, _runtimeSnapshotPath, CancellationToken.None);
-        _ = await _runtime.LoadProjectAsync(_runtimeSnapshotPath, project.ActiveScriptId);
-        var validation = await _runtime.ValidateAsync(project.ActiveScriptId);
+        _ = await _runtime.LoadSnapshotAsync(snapshot, snapshot.StartScriptId);
+        var validation = await _runtime.ValidateAsync(snapshot.StartScriptId);
         if (validation.IsValid) return true;
         foreach (var error in validation.Errors)
         {
             _logger.LogError("验证失败：{Message}", error.Message);
-            if (error.NodeId is not null) await _editor.SendAsync("mark_node_error", new { nodeId = error.NodeId });
+            if (error.NodeId is not null)
+                await _editor.SendAsync("mark_node_error", new { scriptId = snapshot.StartScriptId, nodeId = error.NodeId });
         }
         _dialogs.ShowError("工作流验证失败，请查看日志和红色节点。");
         return false;
     }
 
-    private async Task ExecuteWorkflowAsync(AutomationProject project, string runId)
+    private async Task ExecuteWorkflowAsync(ExecutionSnapshot snapshot, string runId)
     {
         await SetEditorReadOnlyAsync(true);
         _executionTimer.Restart();
         _activeRunId = runId;
         _runCompletion = new TaskCompletionSource<RuntimeEventPayload>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var accepted = await _runtime.StartRunAsync(runId, project.ActiveScriptId);
+        var accepted = await _runtime.StartRunAsync(runId, snapshot.StartScriptId);
         if (!accepted.Accepted) throw new InvalidOperationException("Runtime 拒绝开始工作流。");
         ApplyRuntimeState(WorkflowExecutionState.Running);
         await _runCompletion.Task;
@@ -2143,18 +2285,147 @@ public sealed class MainViewModel : ObservableObject
         _executionTimer.Stop(); ElapsedText = $"{_executionTimer.ElapsedMilliseconds} ms";
         _activeRunId = null;
         _runCompletion = null;
+        _runtime.ClearLoadedInput();
         await SetEditorReadOnlyAsync(false);
         RaiseCommandStates();
     }
 
-    private void DeleteRuntimeSnapshot()
+    private void ScheduleRecoverySnapshot()
     {
-        if (_runtimeSnapshotPath is null) return;
-        try { File.Delete(_runtimeSnapshotPath); }
-        catch (IOException exception) { _logger.LogDebug(exception, "删除 Runtime 项目快照失败"); }
-        catch (UnauthorizedAccessException exception) { _logger.LogDebug(exception, "删除 Runtime 项目快照失败"); }
-        _runtime.ForgetProjectSnapshot(_runtimeSnapshotPath);
-        _runtimeSnapshotPath = null;
+        if (_session.FilePath is null || !_session.HasUnsavedChanges) return;
+        CancelRecoverySchedule();
+        var schedule = new CancellationTokenSource();
+        _recoverySchedule = schedule;
+        _recoveryTask = SaveRecoveryAfterDelayAsync(schedule.Token);
+    }
+
+    private void CancelRecoverySchedule()
+    {
+        var schedule = Interlocked.Exchange(ref _recoverySchedule, null);
+        if (schedule is null) return;
+        schedule.Cancel();
+        schedule.Dispose();
+    }
+
+    private async Task WaitForRecoveryTaskAsync()
+    {
+        var task = _recoveryTask;
+        _recoveryTask = null;
+        if (task is null) return;
+        try { await task; }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task SaveRecoveryAfterDelayAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+            if (_session.FilePath is null || !_session.HasUnsavedChanges) return;
+            await CommitActiveEditorAsync();
+            SyncProjectAssets();
+            if (!await _recoveryGate.WaitAsync(0, cancellationToken)) return;
+            try
+            {
+                await _recovery.SaveRecoveryAsync(
+                    new ProjectSaveRequest(
+                        _session.SessionId,
+                        _session.FilePath,
+                        _session.Revision,
+                        ProjectJson.Clone(_session.Project),
+                        _session.Assets),
+                    cancellationToken);
+            }
+            finally
+            {
+                _recoveryGate.Release();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception exception) { _logger.LogWarning(exception, "写入自动恢复快照失败"); }
+    }
+
+    private async Task CloseCurrentSessionAsync()
+    {
+        CancelRecoverySchedule();
+        await WaitForRecoveryTaskAsync();
+        var ownedPath = _rentedFilePath ?? _session.FilePath;
+        if (ownedPath is not null)
+            await _storage.ReleaseProjectAsync(ownedPath, _session.SessionId);
+        _rentedFilePath = null;
+        _runtime.ClearLoadedInput();
+        _session.Close();
+    }
+
+    private static string RegenerateCopiedProjectIds(
+        Project project,
+        string? preferredActiveScriptId,
+        IReadOnlyDictionary<string, string> assetIdMap)
+    {
+        var scriptIdMap = project.Scripts.ToDictionary(
+            script => script.Identity.Id,
+            _ => PersistentIds.NewScriptId(),
+            StringComparer.Ordinal);
+        var nodeIdMaps = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+        foreach (var script in project.Scripts)
+        {
+            var oldScriptId = script.Identity.Id;
+            var nodeIdMap = script.Workflow.Nodes.ToDictionary(
+                node => node.Id,
+                _ => PersistentIds.NewNodeId(),
+                StringComparer.Ordinal);
+            nodeIdMaps[oldScriptId] = nodeIdMap;
+            foreach (var node in script.Workflow.Nodes)
+            {
+                node.Id = nodeIdMap[node.Id];
+                foreach (var (name, value) in node.Data.Parameters.ToArray())
+                {
+                    if (name.EndsWith("AssetId", StringComparison.OrdinalIgnoreCase)
+                        && value.ValueKind == JsonValueKind.String
+                        && value.GetString() is { } assetId
+                        && assetIdMap.TryGetValue(assetId, out var newAssetId))
+                        node.Data.Parameters[name] = ProjectJson.Element(newAssetId);
+                }
+            }
+            foreach (var edge in script.Workflow.Edges)
+            {
+                edge.Id = PersistentIds.NewEdgeId();
+                edge.Source = nodeIdMap.GetValueOrDefault(edge.Source, edge.Source);
+                edge.Target = nodeIdMap.GetValueOrDefault(edge.Target, edge.Target);
+            }
+            script.Layout.Nodes = script.Layout.Nodes.ToDictionary(
+                pair => nodeIdMap.GetValueOrDefault(pair.Key, pair.Key),
+                pair => pair.Value,
+                StringComparer.Ordinal);
+            foreach (var group in script.Layout.Groups)
+            {
+                group.Id = PersistentIds.NewGroupId();
+                group.NodeIds = group.NodeIds.Select(id => nodeIdMap.GetValueOrDefault(id, id)).ToList();
+            }
+            script.Identity.Id = scriptIdMap[oldScriptId];
+        }
+        foreach (var script in project.Scripts)
+        {
+            foreach (var node in script.Workflow.Nodes.Where(node => node.Type == NodeTypes.Jump))
+            {
+                if (!node.Data.Parameters.TryGetValue("scriptId", out var scriptValue)
+                    || scriptValue.ValueKind != JsonValueKind.String
+                    || scriptValue.GetString() is not { } oldTargetScriptId)
+                    continue;
+                if (node.Data.Parameters.TryGetValue("actionId", out var actionValue)
+                    && actionValue.ValueKind == JsonValueKind.String
+                    && actionValue.GetString() is { } oldActionId
+                    && nodeIdMaps.TryGetValue(oldTargetScriptId, out var targetNodes)
+                    && targetNodes.TryGetValue(oldActionId, out var newActionId))
+                    node.Data.Parameters["actionId"] = ProjectJson.Element(newActionId);
+                if (scriptIdMap.TryGetValue(oldTargetScriptId, out var newTargetScriptId))
+                    node.Data.Parameters["scriptId"] = ProjectJson.Element(newTargetScriptId);
+            }
+        }
+        return preferredActiveScriptId is not null
+               && scriptIdMap.TryGetValue(preferredActiveScriptId, out var mapped)
+            ? mapped
+            : project.Scripts[0].Identity.Id;
     }
 
     private void ReportOperationError(Exception exception, string operation)
@@ -2165,4 +2436,7 @@ public sealed class MainViewModel : ObservableObject
 
     private sealed record EditorOperationResponse(bool Success, string? Error);
     private sealed record EditorReadOnlyResponse(bool Success, bool ReadOnly, string? Error);
+    private sealed record CopiedAsset(ProjectAsset Asset, byte[] Content);
+    private sealed record CopiedProjectPackage(Project Project, IReadOnlyList<CopiedAsset> Assets, string ActiveScriptId);
+    private sealed record CopiedScriptPackage(Script Script, IReadOnlyList<CopiedAsset> Resources, string SourceProjectId, string SourceScriptId);
 }

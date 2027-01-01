@@ -1,4 +1,3 @@
-using System.IO;
 using System.Runtime.InteropServices;
 using GameFlowStudio.Contracts.Results;
 using GameFlowStudio.Contracts.Services;
@@ -8,15 +7,13 @@ namespace GameFlowStudio.Infrastructure.Ocr;
 
 public sealed class OpenCvImageTemplateProvider : IImageTemplateProvider
 {
-    public Task<DetectorImage> LoadAsync(string path, CancellationToken cancellationToken)
+    public Task<DetectorImage> LoadAsync(ReadOnlyMemory<byte> content, string format, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("图片模板路径不能为空。", nameof(path));
-        var fullPath = Path.GetFullPath(path);
-        if (!File.Exists(fullPath)) throw new FileNotFoundException("找不到图片模板。", fullPath);
-
-        using var decoded = Cv2.ImRead(fullPath, ImreadModes.Unchanged);
-        if (decoded.Empty()) throw new InvalidDataException("图片模板无法解码。");
+        _ = format;
+        if (content.IsEmpty) throw new InvalidDataException("图片资源内容为空。");
+        using var decoded = Cv2.ImDecode(content.ToArray(), ImreadModes.Unchanged);
+        if (decoded.Empty()) throw new InvalidDataException("图片资源无法解码。");
         using var bgra = new Mat();
         switch (decoded.Channels())
         {

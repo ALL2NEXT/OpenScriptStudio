@@ -40,7 +40,7 @@ public sealed class NodeParameterItem(string name, string value, JsonValueKind k
         ["ocrEngine"] = "文本识别引擎",
         ["tolerance"] = "检测容差",
         ["minMatchRatio"] = "最低匹配比例",
-        ["templatePath"] = "图片模板路径",
+        ["imageAssetId"] = "图片资源",
         ["imageMatchEngine"] = "图像匹配引擎",
         ["matchThreshold"] = "图片匹配阈值",
         ["scriptId"] = "目标脚本 ID",

@@ -1,65 +1,85 @@
-# Runtime IPC protocol
+# Runtime IPC 协议 2.0
 
-## Transport and message envelope
+## 传输
 
-Desktop and Runtime communicate through one local `System.IO.Pipes` named-pipe connection. Frames are UTF-8 JSON preceded by a four-byte little-endian signed length. The current maximum frame is 16 MiB. Both sides read the full frame before JSON parsing and serialize writes through a semaphore.
-
-Every frame has this envelope:
+Desktop 与 Runtime 通过一个本地 `NamedPipeServerStream/ClientStream` 通信。帧格式是 4 字节小端有符号长度 + UTF-8 JSON；最大帧为 512 MiB，以容纳携带原始二进制资源的 ExecutionSnapshot。写入由信号量串行化。
 
 ```json
 {
-  "protocolVersion": "1.1",
+  "protocolVersion": "2.0",
   "messageId": "guid",
   "replyTo": null,
   "kind": "Command",
-  "type": "initialize",
+  "type": "load_snapshot",
   "payload": {},
   "sequence": 0
 }
 ```
 
-`kind` is `Command`, `Response`, or `Event`. Requests use a unique `messageId`; a response sets `replyTo` to that ID. Runtime event frames carry a strictly increasing process-wide `sequence`; each event captures its `runId` when created. Message bodies are independent protocol DTOs; no WorkflowRunner, WorkflowNode, or other live engine object crosses the pipe.
+`kind` 为 `Command`、`Response` 或 `Event`。请求必须有唯一 `messageId`；响应通过 `replyTo` 关联。事件序号在 Runtime 进程内严格递增。
 
-## Startup and security
+## 启动与认证
 
-1. Desktop creates a random pipe name and 256-bit token, then launches the worker with `--managed --pipe <name> --token <token>`.
-2. Runtime creates a one-instance, asynchronous pipe with `PipeOptions.CurrentUserOnly`.
-3. Every new pipe connection must send `initialize` within five seconds, with the token, its PID, and supported protocol version.
-4. Runtime compares the token in fixed time, checks the protocol version, and returns its version and PID. A mismatch or bad token is rejected and the connection is closed. Authentication is per connection; a previous successful initialization does not authorize a reconnect.
+1. Desktop 生成随机管道名和 256 位令牌。
+2. 以 `--managed --pipe <name> --token <token>` 启动 Runtime。
+3. Runtime 使用 `PipeOptions.CurrentUserOnly` 创建单实例管道。
+4. 每个新连接都在五秒内发送 `initialize`，包含令牌、桌面 PID 和协议版本。
+5. Runtime 使用固定时间比较验证令牌，并要求协议版本为 `2.0`。认证按连接生效。
 
-The current-user pipe ACL restricts connections to the launching Windows user. The random token binds a client to the worker instance started by its Desktop process. No localhost HTTP endpoint, WebSocket service, or shared memory is used.
+## 命令
 
-## Commands
-
-| Type | Payload | Result |
+| 命令 | Payload | 结果 |
 | --- | --- | --- |
-| `initialize` | token, protocolVersion, desktopProcessId | negotiated version, runtime PID, ready flag |
-| `load_project` | absolute snapshotPath, optional active scriptId | project ID/name, active script ID, and script metadata |
-| `validate` | optional scriptId | validity and validation errors with node IDs |
-| `start_run` | runId, optional scriptId | accepted flag |
-| `pause_run` | none | current status |
-| `resume_run` | none | current status |
-| `stop_run` | none | current status |
-| `get_status` | none | state, run ID, current node, initialization state |
-| `get_logs` | optional afterSequence | buffered runtime log entries |
-| `get_run_snapshot` | none | full run state, node statuses, progress, sequence, and buffered logs |
-| `get_events` | afterSequence | ordered events after the requested sequence, plus a history-truncated flag |
-| `ping` | none | runtime PID, state, run ID, latest event sequence, last progress time |
-| `shutdown` | none | graceful worker shutdown |
+| `initialize` | token, protocolVersion, desktopProcessId | 协商版本、Runtime PID、ready |
+| `load_snapshot` | ExecutionSnapshot, optional scriptId | 项目/快照/修订号、起始脚本、脚本信息 |
+| `load_project_file` | `.oss` filePath, optional scriptId | 在 Runtime 内读取 OSS 并生成相同快照 |
+| `validate` | optional scriptId | 是否有效及错误列表 |
+| `start_run` | runId, optional scriptId | 是否接受 |
+| `pause_run` / `resume_run` / `stop_run` | none | 当前状态 |
+| `get_status` | none | 状态、runId、当前节点 |
+| `get_logs` | optional afterSequence | 缓冲日志 |
+| `get_run_snapshot` | none | 节点状态、进度、事件序号、日志 |
+| `get_events` | afterSequence | 增量事件及历史截断标志 |
+| `ping` | none | PID、状态、runId、事件序号、最近进度时间 |
+| `shutdown` | none | 优雅关闭 |
 
-Repeated `start_run` requests with the same `runId` are idempotent. Runtime will not create a second execution for that ID. Desktop uses a different `runId` for each run.
+`load_snapshot` 与 `load_project_file` 在读取期间保留加载状态，拒绝并发启动。活动运行时不允许替换快照。重复 `start_run` 使用同一 `runId` 时是幂等的。
 
-## Events
+## ExecutionSnapshot
 
-Runtime publishes `worker_ready`, `state_changed`, `node_started`, `node_completed`, `node_failed`, `progress_changed`, `log_received`, `run_completed`, and `run_failed`. Each event carries its event type in the envelope and a process-safe `RuntimeEventPayload`. Run events include `runId` and `sequence`; log payloads carry their own log sequence. `recording_action_received` is reserved for recording integration and can be added without serializing runtime objects.
+```json
+{
+  "projectId": "project-...",
+  "projectName": "项目",
+  "snapshotId": "snapshot-...",
+  "revision": 12,
+  "startScriptId": "script-...",
+  "capturedAt": "2027-01-01T00:00:00Z",
+  "scripts": [
+    {
+      "id": "script-...",
+      "name": "主流程",
+      "settings": {},
+      "variables": {},
+      "nodes": [],
+      "edges": []
+    }
+  ],
+  "assets": [
+    {
+      "assetId": "asset-...",
+      "format": "png",
+      "contentHash": "...",
+      "content": "base64 transport representation of raw bytes"
+    }
+  ]
+}
+```
 
-Runtime retains the latest 4,096 events in a bounded journal. If the requested sequence has been evicted, `get_events` reports that history was truncated; the client must replace local state from `get_run_snapshot` and continue from its sequence. Desktop takes a snapshot first, replays subsequent journal events, buffers live events during recovery, and only then resumes live delivery. Event sequence numbers are strictly increasing within a worker process. Desktop ignores already-seen events, maps script/node IDs to editor statuses, and deduplicates logs by their own sequence.
+快照对象不包含布局、文件路径、编辑会话或外部资源路径。JSON 管道中的 Base64 只是二进制传输编码；磁盘上的 `.oss` 始终保存原始二进制。
 
-## Failure, cancellation, heartbeat, and reconnect
+## 事件和恢复
 
-- Requests have a 30-second default timeout (the startup handshake uses five seconds). Callers can cancel requests with a `CancellationToken`.
-- Pipe framing rejects zero, negative, oversized, truncated, malformed, or unsupported-version messages. Remote command failures return an error response instead of terminating the reader loop.
-- `RuntimeProcessManager` sends a `ping` every five seconds with a three-second response timeout. It distinguishes pipe loss from process exit and repeated heartbeat timeouts; one timeout does not terminate the worker. Three consecutive timeouts trigger a controlled restart of only the owned worker, and reconnect retries use capped exponential backoff.
-- Runtime keeps an active task alive if the pipe drops. After reconnect, Desktop repeats `initialize`, obtains `get_run_snapshot`, and calls `get_events` to recover node execution, progress, and log events.
-- A restarted worker reloads the latest still-live snapshot. If the previous worker crashed, status reports that the run is no longer active; Desktop shows the interrupted run as failed and remains usable.
-- Desktop requests `shutdown` on exit. If the parent disappears, a managed Runtime waits five minutes before stopping a still-active orphaned task, then exits after the connection grace period.
+Runtime 发布 `worker_ready`、`state_changed`、`node_started`、`node_completed`、`node_failed`、`progress_changed`、`log_received`、`run_completed`、`run_failed`。事件包含 `runId` 和 `sequence`，节点事件包含 `scriptId` 与节点 ID。
+
+Runtime 保留最近 4,096 条事件。历史被截断时 `get_events` 返回 `historyTruncated=true`，客户端必须用 `get_run_snapshot` 重建状态。连接断开不会取消运行；重连后 Desktop 重新认证并恢复状态，Worker 意外重启时使用最近一次仍持有的快照重新加载。

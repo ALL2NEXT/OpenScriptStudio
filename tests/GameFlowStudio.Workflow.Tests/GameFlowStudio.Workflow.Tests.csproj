@@ -15,7 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\..\samples\basic-example.gflow" Link="samples\basic-example.gflow" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\samples\basic-example.oss" Link="samples\basic-example.oss" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\core\GameFlowStudio.Automation\GameFlowStudio.Automation.csproj" />
     <ProjectReference Include="..\..\src\GameFlowStudio.Contracts\GameFlowStudio.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\GameFlowStudio.Storage\GameFlowStudio.Storage.csproj" />
     <ProjectReference Include="..\..\core\GameFlowStudio.Workflow\GameFlowStudio.Workflow.csproj" />
   </ItemGroup>
 

@@ -1,8 +1,9 @@
 using GameFlowStudio.Contracts.Enums;
 using GameFlowStudio.Contracts.Nodes;
 using GameFlowStudio.Contracts.Recording;
-using GameFlowStudio.Contracts.Workflows;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Workflow.Validation;
+using WorkflowModel = GameFlowStudio.Contracts.Projects.Workflow;
 
 namespace GameFlowStudio.Workflow.Tests;
 
@@ -49,11 +50,11 @@ public sealed class RecordedScriptFactoryTests
         ];
 
         var script = RecordedScriptFactory.Create("录制 1", "2", actions);
-        var project = new AutomationProject();
+        var project = new TestWorkflow();
         project.Scripts.Add(script);
-        project.SetActiveScript(script);
+        project.SelectScript(script);
 
-        Assert.Equal(0, script.DefaultNodeDelayMs);
+        Assert.Equal(0, script.Workflow.Settings.DefaultNodeDelayMs);
         Assert.Equal(
             [
                 NodeTypes.Start,
@@ -66,25 +67,25 @@ public sealed class RecordedScriptFactoryTests
                 NodeTypes.MouseScroll,
                 NodeTypes.End
             ],
-            script.Nodes.Select(node => node.Type));
-        Assert.Equal(900, script.Nodes[2].Data.Parameters["durationMs"].GetInt32());
-        Assert.Equal(100, script.Nodes[4].Data.Parameters["durationMs"].GetInt32());
-        Assert.Equal(100, script.Nodes[6].Data.Parameters["durationMs"].GetInt32());
-        Assert.Equal("absolute", script.Nodes[1].Data.Parameters["coordinateMode"].GetString());
-        Assert.Equal(ScriptInteractionMode.Foreground, script.InteractionMode);
-        Assert.DoesNotContain("clickMode", script.Nodes[1].Data.Parameters.Keys);
-        Assert.DoesNotContain("inputMode", script.Nodes[3].Data.Parameters.Keys);
-        Assert.DoesNotContain("inputMode", script.Nodes[5].Data.Parameters.Keys);
-        Assert.DoesNotContain("inputMode", script.Nodes[7].Data.Parameters.Keys);
-        Assert.Equal(-25, script.Nodes[1].Data.Parameters["x"].GetInt32());
-        Assert.Equal("right", script.Nodes[1].Data.Parameters["button"].GetString());
-        Assert.Equal(script.Nodes.Count - 1, script.Edges.Count);
+            script.Workflow.Nodes.Select(node => node.Type));
+        Assert.Equal(900, script.Workflow.Nodes[2].Data.Parameters["durationMs"].GetInt32());
+        Assert.Equal(100, script.Workflow.Nodes[4].Data.Parameters["durationMs"].GetInt32());
+        Assert.Equal(100, script.Workflow.Nodes[6].Data.Parameters["durationMs"].GetInt32());
+        Assert.Equal("absolute", script.Workflow.Nodes[1].Data.Parameters["coordinateMode"].GetString());
+        Assert.Equal(ScriptInteractionMode.Foreground, script.Workflow.Settings.InteractionMode);
+        Assert.DoesNotContain("clickMode", script.Workflow.Nodes[1].Data.Parameters.Keys);
+        Assert.DoesNotContain("inputMode", script.Workflow.Nodes[3].Data.Parameters.Keys);
+        Assert.DoesNotContain("inputMode", script.Workflow.Nodes[5].Data.Parameters.Keys);
+        Assert.DoesNotContain("inputMode", script.Workflow.Nodes[7].Data.Parameters.Keys);
+        Assert.Equal(-25, script.Workflow.Nodes[1].Data.Parameters["x"].GetInt32());
+        Assert.Equal("right", script.Workflow.Nodes[1].Data.Parameters["button"].GetString());
+        Assert.Equal(script.Workflow.Nodes.Count - 1, script.Workflow.Edges.Count);
         Assert.All(
-            script.Edges.Select((edge, index) => (edge, index)),
+            script.Workflow.Edges.Select((edge, index) => (edge, index)),
             item =>
             {
-                Assert.Equal(script.Nodes[item.index].Id, item.edge.Source);
-                Assert.Equal(script.Nodes[item.index + 1].Id, item.edge.Target);
+                Assert.Equal(script.Workflow.Nodes[item.index].Id, item.edge.Source);
+                Assert.Equal(script.Workflow.Nodes[item.index + 1].Id, item.edge.Target);
             });
         Assert.True(new WorkflowValidator().Validate(project).IsValid);
     }
@@ -93,12 +94,12 @@ public sealed class RecordedScriptFactoryTests
     public void EmptyRecordingStillCreatesAValidStartToEndScript()
     {
         var script = RecordedScriptFactory.Create("空录制", "3", []);
-        var project = new AutomationProject();
+        var project = new TestWorkflow();
         project.Scripts.Add(script);
-        project.SetActiveScript(script);
+        project.SelectScript(script);
 
-        Assert.Equal([NodeTypes.Start, NodeTypes.End], script.Nodes.Select(node => node.Type));
-        Assert.Single(script.Edges);
+        Assert.Equal([NodeTypes.Start, NodeTypes.End], script.Workflow.Nodes.Select(node => node.Type));
+        Assert.Single(script.Workflow.Edges);
         Assert.True(new WorkflowValidator().Validate(project).IsValid);
     }
 
@@ -127,8 +128,8 @@ public sealed class RecordedScriptFactoryTests
 
         Assert.Equal(
             [NodeTypes.Start, NodeTypes.TextInput, NodeTypes.End],
-            script.Nodes.Select(node => node.Type));
-        Assert.Equal("AB", script.Nodes[1].Data.Parameters["text"].GetString());
+            script.Workflow.Nodes.Select(node => node.Type));
+        Assert.Equal("AB", script.Workflow.Nodes[1].Data.Parameters["text"].GetString());
     }
 
     [Fact]
@@ -146,11 +147,12 @@ public sealed class RecordedScriptFactoryTests
 
         var script = RecordedScriptFactory.Create("紧凑录制", "5", actions);
         Assert.All(
-            script.Nodes.Select((node, index) => (node, index)),
+            script.Workflow.Nodes.Select((node, index) => (node, index)),
             item =>
             {
-                Assert.Equal(48 + item.index % 6 * 190, item.node.Position.X);
-                Assert.Equal(48 + item.index / 6 * 120, item.node.Position.Y);
+                var layout = script.Layout.Nodes[item.node.Id];
+                Assert.Equal(48 + item.index % 6 * 190, layout.X);
+                Assert.Equal(48 + item.index / 6 * 120, layout.Y);
             });
     }
 
@@ -176,16 +178,16 @@ public sealed class RecordedScriptFactoryTests
     public void ScreenRecordingIsAppendedBeforeCurrentEndWithoutChangingScriptSettings()
     {
         var source = CreateBaseScript();
-        source.DefaultNodeDelayMs = 1350;
-        source.InteractionMode = ScriptInteractionMode.Background;
-        source.WindowScope = new()
+        source.Workflow.Settings.DefaultNodeDelayMs = 1350;
+        source.Workflow.Settings.InteractionMode = ScriptInteractionMode.Background;
+        source.Workflow.Settings.WindowScope = new()
         {
             Enabled = true,
             MatchPattern = "^原窗口$",
             ExcludePattern = "测试窗口$",
             ExecutionMode = WindowExecutionMode.Parallel
         };
-        source.Variables["保留"] = new()
+        source.Workflow.Variables["保留"] = new()
         {
             Type = VariableType.Number,
             Value = ProjectJson.Element(7)
@@ -211,17 +213,17 @@ public sealed class RecordedScriptFactoryTests
                 SessionId = "screen-session"
             });
 
-        Assert.Equal("script", appended.Id);
-        Assert.Equal("当前脚本", appended.Name);
-        Assert.Equal(1350, appended.DefaultNodeDelayMs);
-        Assert.Equal(ScriptInteractionMode.Background, appended.InteractionMode);
-        Assert.True(appended.WindowScope.Enabled);
-        Assert.Equal("^原窗口$", appended.WindowScope.MatchPattern);
-        Assert.Equal("测试窗口$", appended.WindowScope.ExcludePattern);
-        Assert.Equal(WindowExecutionMode.Parallel, appended.WindowScope.ExecutionMode);
-        Assert.Equal(7, appended.Variables["保留"].Value.GetInt32());
-        Assert.Equal([NodeTypes.Start, NodeTypes.End], source.Nodes.Select(node => node.Type));
-        Assert.Equal("end", source.Edges.Single().Target);
+        Assert.Equal("script", appended.Identity.Id);
+        Assert.Equal("当前脚本", appended.Identity.Name);
+        Assert.Equal(1350, appended.Workflow.Settings.DefaultNodeDelayMs);
+        Assert.Equal(ScriptInteractionMode.Background, appended.Workflow.Settings.InteractionMode);
+        Assert.True(appended.Workflow.Settings.WindowScope.Enabled);
+        Assert.Equal("^原窗口$", appended.Workflow.Settings.WindowScope.MatchPattern);
+        Assert.Equal("测试窗口$", appended.Workflow.Settings.WindowScope.ExcludePattern);
+        Assert.Equal(WindowExecutionMode.Parallel, appended.Workflow.Settings.WindowScope.ExecutionMode);
+        Assert.Equal(7, appended.Workflow.Variables["保留"].Value.GetInt32());
+        Assert.Equal([NodeTypes.Start, NodeTypes.End], source.Workflow.Nodes.Select(node => node.Type));
+        Assert.Equal("end", source.Workflow.Edges.Single().Target);
 
         var ordered = FollowLinearPath(appended);
         Assert.Equal(
@@ -268,11 +270,13 @@ public sealed class RecordedScriptFactoryTests
         Assert.Equal(
             [NodeTypes.Start, NodeTypes.Wait, NodeTypes.MouseDrag, NodeTypes.Wait, NodeTypes.End],
             ordered.Select(node => node.Type));
-        Assert.Equal(["start", "1", "2", "3", "end"], ordered.Select(node => node.Id));
-        Assert.All(ordered.Skip(1).Take(3), node => Assert.Matches("^\\d+$", node.Id));
-        Assert.False(appended.WindowScope.Enabled);
-        Assert.Equal(".*", appended.WindowScope.MatchPattern);
-        Assert.Equal(string.Empty, appended.WindowScope.ExcludePattern);
+        Assert.Equal("start", ordered[0].Id);
+        Assert.Equal("end", ordered[^1].Id);
+        Assert.Equal(ordered.Count, ordered.Select(node => node.Id).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(ordered.Skip(1).Take(3), node => Assert.StartsWith("node-", node.Id));
+        Assert.False(appended.Workflow.Settings.WindowScope.Enabled);
+        Assert.Equal(".*", appended.Workflow.Settings.WindowScope.MatchPattern);
+        Assert.Equal(string.Empty, appended.Workflow.Settings.WindowScope.ExcludePattern);
         Assert.Equal("录制开始 · 窗口：Game [1].*", ordered[1].Data.DisplayName);
         Assert.Equal("relative", ordered[2].Data.Parameters["coordinateMode"].GetString());
         Assert.Equal(15, ordered[2].Data.Parameters["startX"].GetInt32());
@@ -302,12 +306,12 @@ public sealed class RecordedScriptFactoryTests
                 SessionId = "branch-session"
             });
 
-        var boundary = appended.Nodes.Single(node =>
+        var boundary = appended.Workflow.Nodes.Single(node =>
             node.Data.Parameters.TryGetValue(
                 RecordedScriptFactory.RecordingBoundaryParameter,
                 out var value)
             && value.GetString() == "start");
-        var redirected = appended.Edges
+        var redirected = appended.Workflow.Edges
             .Where(edge => edge.Source == "condition")
             .OrderBy(edge => edge.SourceHandle)
             .ToArray();
@@ -321,7 +325,7 @@ public sealed class RecordedScriptFactoryTests
     public void AppendRejectsAnEndWithoutAnIncomingConnection()
     {
         var source = CreateBaseScript();
-        source.Edges.Clear();
+        source.Workflow.Edges.Clear();
 
         var error = Assert.Throws<InvalidOperationException>(() =>
             RecordedScriptFactory.Append(
@@ -337,55 +341,64 @@ public sealed class RecordedScriptFactoryTests
         Assert.Contains("输入连接", error.Message);
     }
 
-    private static AutomationScript CreateBaseScript()
+    private static Script CreateBaseScript()
     {
-        var script = new AutomationScript
+        var script = new Script
         {
-            Id = "script",
-            Name = "当前脚本",
-            Nodes =
-            [
-                new()
+            Identity = new ScriptIdentity { Id = "script", Name = "当前脚本" },
+            Workflow = new WorkflowModel
+            {
+                Nodes =
+                [
+                    new()
+                    {
+                        Id = "start",
+                        Type = NodeTypes.Start,
+                        Data = new() { DisplayName = "开始", Enabled = true }
+                    },
+                    new()
+                    {
+                        Id = "end",
+                        Type = NodeTypes.End,
+                        Data = new() { DisplayName = "结束", Enabled = true }
+                    }
+                ],
+                Edges =
+                [
+                    new() { Id = "start-end", Source = "start", Target = "end" }
+                ]
+            },
+            Layout = new ScriptLayout
+            {
+                Nodes =
                 {
-                    Id = "start",
-                    Type = NodeTypes.Start,
-                    Position = new() { X = 48, Y = 48 },
-                    Data = new() { DisplayName = "开始" }
-                },
-                new()
-                {
-                    Id = "end",
-                    Type = NodeTypes.End,
-                    Position = new() { X = 238, Y = 48 },
-                    Data = new() { DisplayName = "结束" }
+                    ["start"] = new() { X = 48, Y = 48 },
+                    ["end"] = new() { X = 238, Y = 48 }
                 }
-            ],
-            Edges =
-            [
-                new() { Id = "start-end", Source = "start", Target = "end" }
-            ]
+            }
         };
         return script;
     }
 
-    private static AutomationScript CreateBranchedScript()
+    private static Script CreateBranchedScript()
     {
         var script = CreateBaseScript();
-        script.Nodes.Insert(1, new WorkflowNode
+        script.Workflow.Nodes.Insert(1, new WorkflowNode
         {
             Id = "condition",
             Type = NodeTypes.ColorCondition,
-            Position = new() { X = 238, Y = 48 },
             Data = new()
             {
                 DisplayName = "判断",
+                Enabled = true,
                 Parameters = new()
                 {
                     ["coordinateMode"] = ProjectJson.Element("absolute")
                 }
             }
         });
-        script.Edges =
+        script.Layout.Nodes["condition"] = new() { X = 238, Y = 48 };
+        script.Workflow.Edges =
         [
             new() { Id = "start-condition", Source = "start", Target = "condition" },
             new() { Id = "condition-true", Source = "condition", SourceHandle = "true", Target = "end" },
@@ -394,14 +407,14 @@ public sealed class RecordedScriptFactoryTests
         return script;
     }
 
-    private static IReadOnlyList<WorkflowNode> FollowLinearPath(AutomationScript script)
+    private static IReadOnlyList<WorkflowNode> FollowLinearPath(Script script)
     {
-        var byId = script.Nodes.ToDictionary(node => node.Id, StringComparer.Ordinal);
-        var outgoing = script.Edges
+        var byId = script.Workflow.Nodes.ToDictionary(node => node.Id, StringComparer.Ordinal);
+        var outgoing = script.Workflow.Edges
             .GroupBy(edge => edge.Source, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
         var result = new List<WorkflowNode>();
-        var current = script.Nodes.Single(node => node.Type == NodeTypes.Start);
+        var current = script.Workflow.Nodes.Single(node => node.Type == NodeTypes.Start);
         while (true)
         {
             result.Add(current);
@@ -412,11 +425,11 @@ public sealed class RecordedScriptFactoryTests
         return result;
     }
 
-    private static Contracts.Results.WorkflowValidationResult Validate(AutomationScript script)
+    private static Contracts.Results.WorkflowValidationResult Validate(Script script)
     {
-        var project = new AutomationProject();
+        var project = new TestWorkflow();
         project.Scripts.Add(script);
-        project.SetActiveScript(script);
+        project.SelectScript(script);
         return new WorkflowValidator().Validate(project);
     }
 }

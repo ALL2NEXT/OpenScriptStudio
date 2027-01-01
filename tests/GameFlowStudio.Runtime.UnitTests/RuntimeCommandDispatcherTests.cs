@@ -1,11 +1,12 @@
 using GameFlowStudio.Contracts.Enums;
 using GameFlowStudio.Contracts.Events;
 using GameFlowStudio.Contracts.Nodes;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Contracts.Results;
 using GameFlowStudio.Contracts.Services;
-using GameFlowStudio.Contracts.Workflows;
 using GameFlowStudio.Protocol;
 using GameFlowStudio.Runtime;
+using GameFlowStudio.Storage.Projects;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace GameFlowStudio.Runtime.Tests;
@@ -47,11 +48,32 @@ public sealed class RuntimeCommandDispatcherTests
     }
 
     [Fact]
-    public async Task ProjectLoadReservationRejectsAConcurrentRunStart()
+    public async Task LoadedExecutionSnapshotIsIsolatedFromCallerMutations()
+    {
+        await using var fixture = await DispatcherFixture.CreateAsync();
+        var snapshot = CreateSnapshot();
+        snapshot.Scripts[0].Name = "captured-name";
+
+        await fixture.Dispatcher.LoadSnapshotAsync(new LoadSnapshotRequest(snapshot, "script-a"));
+        snapshot.Scripts[0].Name = "mutated-after-load";
+        snapshot.Scripts[0].Nodes.Clear();
+        await fixture.Dispatcher.DispatchAsync(
+            Command(RuntimeCommands.StartRun, new StartRunRequest("snapshot-isolation", "script-a")),
+            CancellationToken.None,
+            true);
+        await fixture.Runner.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal("captured-name", fixture.Runner.LastPlan!.InitialGraph.Script.Name);
+        Assert.Equal(2, fixture.Runner.LastPlan.InitialGraph.Script.Nodes.Count);
+        await fixture.StopAsync();
+    }
+
+    [Fact]
+    public async Task ProjectFileLoadReservationRejectsAConcurrentRunStart()
     {
         await using var fixture = await DispatcherFixture.CreateAsync();
         fixture.Storage.BlockNextLoad();
-        var load = fixture.Dispatcher.LoadProjectAsync(new LoadProjectRequest("second.gflow", "script-a"));
+        var load = fixture.Dispatcher.LoadProjectFileAsync(new LoadProjectFileRequest("second.oss", "script-a"));
         await fixture.Storage.LoadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Dispatcher.DispatchAsync(
@@ -67,10 +89,10 @@ public sealed class RuntimeCommandDispatcherTests
         await using var events = new RuntimeEventPublisher();
         var runner = new FakeWorkflowRunner();
         events.ObserveRunner(runner);
-        var project = CreateProject();
-        events.BeginRun("run-1", project, "script-a");
+        var snapshot = CreateSnapshot();
+        events.BeginRun("run-1", snapshot, "script-a");
 
-        var repeatedNode = project.Scripts[0].Nodes[0];
+        var repeatedNode = snapshot.Scripts[0].Nodes[0];
         runner.EmitStarted("script-a", repeatedNode);
         runner.EmitCompleted("script-a", repeatedNode);
         runner.EmitCompleted("script-a", repeatedNode);
@@ -79,24 +101,24 @@ public sealed class RuntimeCommandDispatcherTests
         Assert.Equal(2, firstSnapshot.TotalNodes);
         Assert.Equal("run-1", firstSnapshot.RunId);
 
-        var jumpedNode = project.Scripts[1].Nodes[0];
+        var jumpedNode = snapshot.Scripts[1].Nodes[0];
         runner.EmitStarted("script-b", jumpedNode);
         runner.EmitCompleted("script-b", jumpedNode);
-        var snapshot = events.GetSnapshot([]);
-        Assert.Equal(3, snapshot.CompletedNodes);
-        Assert.Equal(82, snapshot.TotalNodes);
-        Assert.Equal("script-b", snapshot.CurrentScriptId);
+        var combined = events.GetSnapshot([]);
+        Assert.Equal(3, combined.CompletedNodes);
+        Assert.Equal(82, combined.TotalNodes);
+        Assert.Equal("script-b", combined.CurrentScriptId);
     }
 
     [Fact]
     public async Task EventHistoryIsBoundedSequencedAndKeepsRunIdAtCreation()
     {
         await using var events = new RuntimeEventPublisher();
-        var project = CreateProject();
-        events.BeginRun("run-before", project, "script-a");
+        var snapshot = CreateSnapshot();
+        events.BeginRun("run-before", snapshot, "script-a");
         await events.PublishAsync("captured_run", new RuntimeEventPayload());
         var captured = Assert.Single(events.GetEvents(0).Events);
-        events.BeginRun("run-after", project, "script-a");
+        events.BeginRun("run-after", snapshot, "script-a");
         for (var index = 0; index < 4200; index++)
             await events.PublishAsync("history", new RuntimeEventPayload { NodeId = index.ToString() });
 
@@ -116,23 +138,23 @@ public sealed class RuntimeCommandDispatcherTests
         await using var events = new RuntimeEventPublisher();
         var runner = new FakeWorkflowRunner();
         events.ObserveRunner(runner);
-        var project = CreateProject();
-        events.BeginRun("run-stopped", project, "script-a");
-        runner.EmitStarted("script-a", project.Scripts[0].Nodes[0]);
+        var snapshot = CreateSnapshot();
+        events.BeginRun("run-stopped", snapshot, "script-a");
+        runner.EmitStarted("script-a", snapshot.Scripts[0].Nodes[0]);
         runner.EmitState(WorkflowExecutionState.Stopping);
         runner.EmitState(WorkflowExecutionState.Idle);
 
-        var snapshot = events.GetSnapshot([]);
-        Assert.Null(snapshot.CurrentNodeId);
-        Assert.Equal("Stopped", Assert.Single(snapshot.Nodes).State);
+        var state = events.GetSnapshot([]);
+        Assert.Null(state.CurrentNodeId);
+        Assert.Equal("Stopped", Assert.Single(state.Nodes).State);
     }
 
     [Fact]
     public async Task LogEventsAreJournaledWithTheRunIdActiveWhenCreated()
     {
         await using var events = new RuntimeEventPublisher();
-        var project = CreateProject();
-        events.BeginRun("log-run", project, "script-a");
+        var snapshot = CreateSnapshot();
+        events.BeginRun("log-run", snapshot, "script-a");
         var entry = new RuntimeLogInfo(1, DateTimeOffset.UtcNow, "Information", "test", "run log");
 
         await events.PublishLogAsync(entry);
@@ -163,39 +185,46 @@ public sealed class RuntimeCommandDispatcherTests
             var runner = new FakeWorkflowRunner();
             var events = new RuntimeEventPublisher();
             events.ObserveRunner(runner);
-            var dispatcher = new RuntimeCommandDispatcher("test-token", runner, new AlwaysValidValidator(), storage,
+            var dispatcher = new RuntimeCommandDispatcher("test-token", runner, new ValidStubValidator(), storage,
                 events, new RuntimeLogStore(), NullLogger<RuntimeCommandDispatcher>.Instance);
-            await dispatcher.LoadProjectAsync(new LoadProjectRequest("first.gflow", "script-a"));
+            await dispatcher.LoadSnapshotAsync(new LoadSnapshotRequest(CreateSnapshot(), "script-a"));
             return new DispatcherFixture(dispatcher, runner, storage, events);
         }
 
         public async ValueTask DisposeAsync() => await events.DisposeAsync();
     }
 
-    private sealed class InMemoryStorage(AutomationProject project) : IProjectStorageService
+    private sealed class InMemoryStorage(Project project) : IProjectStorageService
     {
         private int _blockNextLoad;
         public TaskCompletionSource LoadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource AllowLoad { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task SaveAsync(AutomationProject value, string filePath, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<OpenedProject> OpenProjectAsync(string filePath, string sessionId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
-        public async Task<AutomationProject> LoadAsync(string filePath, CancellationToken cancellationToken)
+        public async Task<OpenedProject> LoadProjectAsync(string filePath, CancellationToken cancellationToken)
         {
             if (Interlocked.Exchange(ref _blockNextLoad, 0) != 0)
             {
                 LoadStarted.TrySetResult();
                 await AllowLoad.Task.WaitAsync(cancellationToken);
             }
-            return project;
+            var clone = ProjectJson.Clone(project);
+            return new OpenedProject(clone, new ProjectAssetStore(), Path.GetFullPath(filePath), DateTimeOffset.UtcNow);
         }
+
+        public Task<ProjectSaveReceipt> SaveProjectAsync(ProjectSaveRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task ReleaseProjectAsync(string filePath, string sessionId) => Task.CompletedTask;
 
         public void BlockNextLoad() => Interlocked.Exchange(ref _blockNextLoad, 1);
     }
 
-    private sealed class AlwaysValidValidator : IWorkflowValidator
+    private sealed class ValidStubValidator : IWorkflowValidator
     {
-        public WorkflowValidationResult Validate(AutomationProject workflow) => new();
+        public WorkflowValidationResult Validate(ExecutionSnapshot snapshot, string startScriptId) => new();
     }
 
     private sealed class FakeWorkflowRunner : IWorkflowRunner
@@ -204,17 +233,18 @@ public sealed class RuntimeCommandDispatcherTests
         private int _state = (int)WorkflowExecutionState.Idle;
         private int _runCount;
         public WorkflowExecutionState State => (WorkflowExecutionState)Volatile.Read(ref _state);
-        public int DefaultNodeDelayMs { get; set; }
         public int RunCount => Volatile.Read(ref _runCount);
+        public WorkflowExecutionPlan? LastPlan { get; private set; }
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public event EventHandler<NodeExecutionEventArgs>? NodeStarted;
         public event EventHandler<NodeExecutionEventArgs>? NodeCompleted;
         public event EventHandler<NodeExecutionEventArgs>? NodeFailed;
         public event EventHandler<WorkflowStateChangedEventArgs>? StateChanged;
 
-        public async Task RunAsync(AutomationProject workflow, CancellationToken cancellationToken)
+        public async Task RunAsync(WorkflowExecutionPlan plan, WorkflowRunContext context, CancellationToken cancellationToken)
         {
-            _ = workflow;
+            LastPlan = plan;
+            _ = context;
             Interlocked.Increment(ref _runCount);
             SetState(WorkflowExecutionState.Running);
             Started.TrySetResult();
@@ -244,20 +274,65 @@ public sealed class RuntimeCommandDispatcherTests
         }
     }
 
-    private static AutomationProject CreateProject()
+    private static ExecutionSnapshot CreateSnapshot()
     {
         var first = CreateScript("script-a", 2);
         var second = CreateScript("script-b", 80);
-        var project = new AutomationProject { Scripts = [first, second] };
-        project.SetActiveScript(first);
-        return project;
+        return new ExecutionSnapshot
+        {
+            ProjectId = "project-test",
+            ProjectName = "test",
+            StartScriptId = "script-a",
+            Revision = 1,
+            Scripts = [first, second]
+        };
     }
 
-    private static AutomationScript CreateScript(string id, int nodeCount)
+    private static Project CreateProject()
     {
-        var script = new AutomationScript { Id = id, Name = id };
+        var first = CreateScript("script-a", 2);
+        var second = CreateScript("script-b", 80);
+        return new Project
+        {
+            Metadata = new() { Id = "project-test", Name = "test" },
+            Scripts =
+            [
+                new Script
+                {
+                    Identity = new() { Id = first.Id, Name = first.Name },
+                    Workflow = new()
+                    {
+                        Settings = first.Settings,
+                        Variables = first.Variables,
+                        Nodes = first.Nodes,
+                        Edges = first.Edges
+                    }
+                },
+                new Script
+                {
+                    Identity = new() { Id = second.Id, Name = second.Name },
+                    Workflow = new()
+                    {
+                        Settings = second.Settings,
+                        Variables = second.Variables,
+                        Nodes = second.Nodes,
+                        Edges = second.Edges
+                    }
+                }
+            ]
+        };
+    }
+
+    private static ExecutionScript CreateScript(string id, int nodeCount)
+    {
+        var script = new ExecutionScript { Id = id, Name = id, Settings = new() { DefaultNodeDelayMs = 0 } };
         for (var index = 0; index < nodeCount; index++)
-            script.Nodes.Add(new WorkflowNode { Id = $"{id}-node-{index}", Type = NodeTypes.Wait, Data = new WorkflowNodeData { DisplayName = $"Node {index}" } });
+            script.Nodes.Add(new WorkflowNode
+            {
+                Id = $"{id}-node-{index}",
+                Type = NodeTypes.Wait,
+                Data = new WorkflowNodeData { DisplayName = $"Node {index}", Enabled = true }
+            });
         return script;
     }
 }

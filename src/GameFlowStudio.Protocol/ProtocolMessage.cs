@@ -5,8 +5,8 @@ namespace GameFlowStudio.Protocol;
 
 public static class ProtocolConstants
 {
-    public const string CurrentVersion = "1.1";
-    public const int MaximumMessageBytes = 16 * 1024 * 1024;
+    public const string CurrentVersion = "2.0";
+    public const int MaximumMessageBytes = 512 * 1024 * 1024;
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<MessageKind>))]

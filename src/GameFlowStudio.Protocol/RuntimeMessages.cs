@@ -1,9 +1,12 @@
+using GameFlowStudio.Contracts.Projects;
+
 namespace GameFlowStudio.Protocol;
 
 public static class RuntimeCommands
 {
     public const string Initialize = "initialize";
-    public const string LoadProject = "load_project";
+    public const string LoadSnapshot = "load_snapshot";
+    public const string LoadProjectFile = "load_project_file";
     public const string Validate = "validate";
     public const string StartRun = "start_run";
     public const string PauseRun = "pause_run";
@@ -33,10 +36,11 @@ public static class RuntimeEvents
 
 public sealed record InitializeRequest(string Token, string ProtocolVersion, int DesktopProcessId);
 public sealed record InitializeResponse(string ProtocolVersion, int RuntimeProcessId, bool Ready);
-public sealed record LoadProjectRequest(string SnapshotPath, string? ScriptId = null);
+public sealed record LoadSnapshotRequest(ExecutionSnapshot Snapshot, string? ScriptId = null);
+public sealed record LoadProjectFileRequest(string FilePath, string? ScriptId = null);
 public sealed record ValidateRequest(string? ScriptId = null);
 public sealed record RuntimeScriptInfo(string Id, string Name, int NodeCount);
-public sealed record LoadProjectResponse(string ProjectId, string ProjectName, string? ActiveScriptId, IReadOnlyList<RuntimeScriptInfo> Scripts);
+public sealed record LoadProjectResponse(string ProjectId, string ProjectName, string SnapshotId, long Revision, string StartScriptId, IReadOnlyList<RuntimeScriptInfo> Scripts);
 public sealed record RuntimeValidationError(string Code, string Message, string? NodeId = null, string? EdgeId = null);
 public sealed record ValidateResponse(bool IsValid, IReadOnlyList<RuntimeValidationError> Errors);
 public sealed record StartRunRequest(string RunId, string? ScriptId);

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { nextActionId, type GameFlowNode } from '../types/workflow'
+import { nextNodeId, type GameFlowNode } from '../types/workflow'
 
 interface ClipboardNode {
+  originalId: string
   position: GameFlowNode['position']
-  data: Pick<GameFlowNode['data'], 'nodeType' | 'displayName' | 'parameters'>
+  data: Pick<GameFlowNode['data'], 'nodeType' | 'displayName' | 'enabled' | 'parameters'>
 }
 
 export function useNodeClipboard(
@@ -44,10 +45,12 @@ export function useNodeClipboard(
 
 function copyNodesToClipboard(nodes: GameFlowNode[], clipboard: React.MutableRefObject<ClipboardNode[]>): boolean {
   clipboard.current = nodes.map(node => ({
+    originalId: node.id,
     position: { ...node.position },
     data: {
       nodeType: node.data.nodeType,
       displayName: node.data.displayName,
+      enabled: node.data.enabled,
       parameters: structuredClone(node.data.parameters),
     },
   }))
@@ -56,19 +59,27 @@ function copyNodesToClipboard(nodes: GameFlowNode[], clipboard: React.MutableRef
 
 function pasteNodesFromClipboard(clipboard: ClipboardNode[], setNodes: React.Dispatch<React.SetStateAction<GameFlowNode[]>>, markChanged: () => void): void {
   setNodes(current => {
-    let nextId = Number(nextActionId(current))
+    const idMap = new Map(clipboard.map(node => [node.originalId, nextNodeId()] as const))
     const pasted = clipboard.map((node): GameFlowNode => ({
-      id: String(nextId++),
+      id: idMap.get(node.originalId)!,
       type: 'gameNode',
       selected: true,
       position: { x: node.position.x + 32, y: node.position.y + 32 },
       data: {
         nodeType: node.data.nodeType,
         displayName: node.data.displayName,
-        parameters: structuredClone(node.data.parameters),
+        enabled: node.data.enabled,
+        parameters: remapParameters(structuredClone(node.data.parameters), idMap),
       },
     }))
     return [...current.map(node => ({ ...node, selected: false })), ...pasted]
   })
   markChanged()
+}
+
+function remapParameters(parameters: Record<string, unknown>, ids: Map<string, string>): Record<string, unknown> {
+  if (typeof parameters.actionId === 'string' && ids.has(parameters.actionId)) {
+    parameters.actionId = ids.get(parameters.actionId)
+  }
+  return parameters
 }

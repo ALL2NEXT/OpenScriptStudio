@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using GameFlowStudio.Contracts.Appearance;
 using GameFlowStudio.Contracts.Services;
-using GameFlowStudio.Contracts.Workflows;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Storage.Serialization;
 
 namespace GameFlowStudio.Storage.Settings;

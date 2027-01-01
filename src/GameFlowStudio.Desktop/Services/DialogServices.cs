@@ -31,7 +31,7 @@ public interface IFileDialogService
 
 public sealed class FileDialogService(ICanvasBackgroundAssetStore canvasBackgroundAssets) : IFileDialogService
 {
-    public string? OpenProject(string? initialDirectory = null) { var dialog = new OpenFileDialog { Filter = "OpenScript Studio 项目 (*.gflow)|*.gflow|JSON 文件 (*.json)|*.json", InitialDirectory = initialDirectory }; return dialog.ShowDialog() == true ? dialog.FileName : null; }
+    public string? OpenProject(string? initialDirectory = null) { var dialog = new OpenFileDialog { Filter = "OpenScript Studio 项目 (*.oss)|*.oss", InitialDirectory = initialDirectory }; return dialog.ShowDialog() == true ? dialog.FileName : null; }
     public string? OpenProgram(string? initialDirectory = null)
     {
         var dialog = new OpenFileDialog
@@ -43,7 +43,7 @@ public sealed class FileDialogService(ICanvasBackgroundAssetStore canvasBackgrou
         };
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
-    public string? SaveProject(string? currentPath = null) { var dialog = new SaveFileDialog { Filter = "OpenScript Studio 项目 (*.gflow)|*.gflow", DefaultExt = ".gflow", AddExtension = true, FileName = currentPath is null ? null : Path.GetFileName(currentPath), InitialDirectory = currentPath is null ? null : Path.GetDirectoryName(currentPath) }; return dialog.ShowDialog() == true ? dialog.FileName : null; }
+    public string? SaveProject(string? currentPath = null) { var dialog = new SaveFileDialog { Filter = "OpenScript Studio 项目 (*.oss)|*.oss", DefaultExt = ".oss", AddExtension = true, FileName = currentPath is null ? null : Path.GetFileName(currentPath), InitialDirectory = currentPath is null ? null : Path.GetDirectoryName(currentPath) }; return dialog.ShowDialog() == true ? dialog.FileName : null; }
     public bool ConfirmDiscardChanges() => MessageBox.Show("当前项目有未保存的更改，是否放弃？", "OpenScript Studio", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
     public bool ConfirmDiscardRecording() => MessageBox.Show("操作录制仍在进行，关闭软件会丢弃本次录制。是否继续关闭？", "OpenScript Studio", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
     public void ShowError(string message) => MessageBox.Show(message, "OpenScript Studio", MessageBoxButton.OK, MessageBoxImage.Error);

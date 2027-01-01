@@ -30,6 +30,7 @@ public partial class App : Application
             .ConfigureServices((context, services) =>
             {
                 services.AddSingleton<IProjectStorageService, ProjectStorageService>();
+                services.AddSingleton<IProjectRecoveryService, ProjectRecoveryService>();
                 services.AddSingleton<ISettingsStorageService, SettingsStorageService>();
                 services.AddSingleton<ICanvasBackgroundAssetStore, CanvasBackgroundAssetStore>();
                 services.AddSingleton<IDesktopCaptureService, DesktopCaptureService>();

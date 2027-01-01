@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\..\samples\basic-example.gflow" Link="samples\basic-example.gflow" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\samples\basic-example.oss" Link="samples\basic-example.oss" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\tests\canvas-appearance-contract.json" Link="canvas-appearance-contract.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

@@ -2,9 +2,9 @@ using System.IO;
 using System.Threading.Channels;
 using GameFlowStudio.Contracts.Enums;
 using GameFlowStudio.Contracts.Events;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Contracts.Results;
 using GameFlowStudio.Contracts.Services;
-using GameFlowStudio.Contracts.Workflows;
 using GameFlowStudio.Protocol;
 
 namespace GameFlowStudio.Runtime;
@@ -60,12 +60,12 @@ public sealed class RuntimeEventPublisher : IAsyncDisposable
             if (ReferenceEquals(_channel, channel)) _channel = null;
     }
 
-    public void SetProject(AutomationProject project)
+    public void SetSnapshot(ExecutionSnapshot snapshot, string startScriptId)
     {
         lock (_sync)
         {
             _runId = null;
-            _currentScriptId = project.ActiveScriptId;
+            _currentScriptId = startScriptId;
             _currentNodeId = null;
             _currentNodeName = null;
             _state = WorkflowExecutionState.Idle;
@@ -74,7 +74,7 @@ public sealed class RuntimeEventPublisher : IAsyncDisposable
             _nodeStates.Clear();
             _visitedScripts.Clear();
             _scriptNodeCounts.Clear();
-            foreach (var script in project.Scripts)
+            foreach (var script in snapshot.Scripts)
                 _scriptNodeCounts[script.Id] = script.Nodes.Count;
             if (_currentScriptId is { } active && _scriptNodeCounts.TryGetValue(active, out var count))
             {
@@ -85,7 +85,7 @@ public sealed class RuntimeEventPublisher : IAsyncDisposable
         }
     }
 
-    public void BeginRun(string runId, AutomationProject project, string? scriptId)
+    public void BeginRun(string runId, ExecutionSnapshot snapshot, string? scriptId)
     {
         lock (_sync)
         {
@@ -100,7 +100,7 @@ public sealed class RuntimeEventPublisher : IAsyncDisposable
             _nodeStates.Clear();
             _visitedScripts.Clear();
             _scriptNodeCounts.Clear();
-            foreach (var script in project.Scripts)
+            foreach (var script in snapshot.Scripts)
                 _scriptNodeCounts[script.Id] = script.Nodes.Count;
             if (scriptId is { } active && _scriptNodeCounts.TryGetValue(active, out var count))
             {

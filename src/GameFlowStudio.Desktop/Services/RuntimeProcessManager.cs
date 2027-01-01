@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Protocol;
 using Microsoft.Extensions.Logging;
 
@@ -32,7 +33,8 @@ public sealed class RuntimeProcessManager : IAsyncDisposable
     private Task? _heartbeatTask;
     private Task? _shutdownTask;
     private Task? _disposeTask;
-    private string? _snapshotPath;
+    private ExecutionSnapshot? _snapshot;
+    private string? _projectFilePath;
     private string? _scriptId;
     private int? _runtimeProcessId;
     private long _lastEventSequence;
@@ -57,19 +59,32 @@ public sealed class RuntimeProcessManager : IAsyncDisposable
     public event Action<RuntimeRunSnapshot>? RunSnapshotRecovered;
     public event Action<Exception?>? ConnectionLost;
 
-    public void ForgetProjectSnapshot(string snapshotPath)
+    public void ClearLoadedInput()
     {
-        if (string.Equals(_snapshotPath, Path.GetFullPath(snapshotPath), StringComparison.OrdinalIgnoreCase))
-            _snapshotPath = null;
+        _snapshot = null;
+        _projectFilePath = null;
     }
 
-    public async Task<LoadProjectResponse> LoadProjectAsync(string snapshotPath, string? scriptId = null, CancellationToken cancellationToken = default)
+    public async Task<LoadProjectResponse> LoadSnapshotAsync(ExecutionSnapshot snapshot, string? scriptId = null, CancellationToken cancellationToken = default)
     {
-        var fullPath = Path.GetFullPath(snapshotPath);
+        ArgumentNullException.ThrowIfNull(snapshot);
         await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
-        var response = await RequestRequiredAsync<LoadProjectResponse>(RuntimeCommands.LoadProject,
-            new LoadProjectRequest(fullPath, scriptId), TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
-        _snapshotPath = fullPath;
+        var response = await RequestRequiredAsync<LoadProjectResponse>(RuntimeCommands.LoadSnapshot,
+            new LoadSnapshotRequest(snapshot, scriptId), TimeSpan.FromSeconds(60), cancellationToken).ConfigureAwait(false);
+        _snapshot = snapshot;
+        _projectFilePath = null;
+        _scriptId = scriptId;
+        return response;
+    }
+
+    public async Task<LoadProjectResponse> LoadProjectFileAsync(string projectFilePath, string? scriptId = null, CancellationToken cancellationToken = default)
+    {
+        var fullPath = Path.GetFullPath(projectFilePath);
+        await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
+        var response = await RequestRequiredAsync<LoadProjectResponse>(RuntimeCommands.LoadProjectFile,
+            new LoadProjectFileRequest(fullPath, scriptId), TimeSpan.FromSeconds(60), cancellationToken).ConfigureAwait(false);
+        _snapshot = null;
+        _projectFilePath = fullPath;
         _scriptId = scriptId;
         return response;
     }
@@ -168,9 +183,12 @@ public sealed class RuntimeProcessManager : IAsyncDisposable
                         ResetEventSequence();
                     }
                     _runtimeProcessId = initialized.RuntimeProcessId;
-                    if (changedProcess && !string.IsNullOrWhiteSpace(_snapshotPath))
-                        _ = await RequestRequiredAsync<LoadProjectResponse>(RuntimeCommands.LoadProject,
-                            new LoadProjectRequest(_snapshotPath, _scriptId), TimeSpan.FromSeconds(5), connectToken).ConfigureAwait(false);
+                    if (changedProcess && _snapshot is not null)
+                        _ = await RequestRequiredAsync<LoadProjectResponse>(RuntimeCommands.LoadSnapshot,
+                            new LoadSnapshotRequest(_snapshot, _scriptId), TimeSpan.FromSeconds(30), connectToken).ConfigureAwait(false);
+                    else if (changedProcess && !string.IsNullOrWhiteSpace(_projectFilePath))
+                        _ = await RequestRequiredAsync<LoadProjectResponse>(RuntimeCommands.LoadProjectFile,
+                            new LoadProjectFileRequest(_projectFilePath, _scriptId), TimeSpan.FromSeconds(30), connectToken).ConfigureAwait(false);
 
                     await RecoverConnectionStateAsync(connectToken).ConfigureAwait(false);
                     StartHeartbeat();

@@ -3,7 +3,7 @@ using GameFlowStudio.Contracts.Nodes;
 using GameFlowStudio.Contracts.Results;
 using GameFlowStudio.Contracts.Services;
 using GameFlowStudio.Contracts.States;
-using GameFlowStudio.Contracts.Workflows;
+using GameFlowStudio.Contracts.Projects;
 using GameFlowStudio.Workflow.Coordinates;
 using GameFlowStudio.Workflow.Synchronization;
 
@@ -257,6 +257,7 @@ public sealed class SingleConditionNodeExecutor(string nodeType, DetectorType ex
             detector,
             context.WindowHandles,
             context.ScriptInteractionMode,
+            context.Assets,
             cancellationToken).ConfigureAwait(false);
         var detail = evaluation.Message ?? "无详细结果";
         if (!evaluation.Supported)

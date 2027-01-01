@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
-using GameFlowStudio.Contracts.Workflows;
+using GameFlowStudio.Contracts.Projects;
 
 namespace GameFlowStudio.Desktop.ViewModels;
 
