@@ -4,7 +4,7 @@ using GameFlowStudio.Contracts.Workflows;
 
 namespace GameFlowStudio.Desktop.Services;
 
-/// <summary>纯运行进程的命令行参数。</summary>
+/// <summary>运行器进程的命令行参数。</summary>
 public sealed record RuntimeLaunchOptions(string ProjectPath, string? ScriptId, string? EditorProjectPath)
 {
     public const string RuntimeSwitch = "--pure-run";
@@ -42,7 +42,7 @@ public sealed record RuntimeLaunchOptions(string ProjectPath, string? ScriptId, 
     }
 }
 
-/// <summary>从纯运行窗口切回编辑器时使用的命令行参数。</summary>
+/// <summary>从运行器切回编辑器时使用的命令行参数。</summary>
 public sealed record EditorLaunchOptions(string ProjectPath, bool DeleteOnExit = false)
 {
     public const string EditorSwitch = "--editor";
@@ -76,7 +76,7 @@ public interface IPureRunWindowLauncher
     Task LaunchAsync(AutomationProject project, string? editorProjectPath, CancellationToken cancellationToken);
 }
 
-/// <summary>把最新编辑内容交给独立的纯运行进程。</summary>
+/// <summary>把最新编辑内容交给独立运行器进程。</summary>
 public sealed class PureRunWindowLauncher(IProjectStorageService storage)
     : IPureRunWindowLauncher
 {
@@ -92,7 +92,7 @@ public sealed class PureRunWindowLauncher(IProjectStorageService storage)
         {
             var executable = Environment.ProcessPath;
             if (string.IsNullOrWhiteSpace(executable))
-                throw new InvalidOperationException("无法确定当前程序路径，不能启动纯运行窗口。");
+                throw new InvalidOperationException("无法确定当前程序路径，不能启动运行器。");
 
             var startInfo = new System.Diagnostics.ProcessStartInfo
             {
@@ -114,7 +114,7 @@ public sealed class PureRunWindowLauncher(IProjectStorageService storage)
             }
 
             if (System.Diagnostics.Process.Start(startInfo) is null)
-                throw new InvalidOperationException("纯运行窗口启动失败。");
+                throw new InvalidOperationException("运行器启动失败。");
         }
         catch
         {

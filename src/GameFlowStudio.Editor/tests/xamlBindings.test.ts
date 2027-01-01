@@ -251,11 +251,18 @@ test('日志与帮助使用原生 WPF 窗口控件', () => {
   assert.doesNotMatch(helpWindow, /HelpTabControlStyle|HelpCardStyle|ControlTemplate|CornerRadius/)
 })
 
-test('顶部工具栏保持单行并保持编辑、运行、系统入口的顺序', () => {
-  const mainWindow = readFileSync(
-    resolve('..', 'GameFlowStudio.Desktop', 'Views', 'MainWindow.xaml'),
+test('顶部工具栏保持单行并保持调试、运行器、状态和系统入口的顺序', () => {
+  const desktopDirectory = resolve('..', 'GameFlowStudio.Desktop')
+  const mainWindow = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml'), 'utf8')
+  const mainViewModel = readFileSync(
+    resolve(desktopDirectory, 'ViewModels', 'MainViewModel.cs'),
     'utf8',
   )
+  const runtimeViewModel = readFileSync(
+    resolve(desktopDirectory, 'ViewModels', 'RuntimeViewModel.cs'),
+    'utf8',
+  )
+  const helpWindow = readFileSync(resolve(desktopDirectory, 'Views', 'HelpWindow.xaml'), 'utf8')
   const toolbarStart = mainWindow.indexOf('<Border DockPanel.Dock="Top"')
   const canvasStart = mainWindow.indexOf(
     '<Border Background="{DynamicResource EditorCanvasBackgroundBrush}"',
@@ -273,8 +280,16 @@ test('顶部工具栏保持单行并保持编辑、运行、系统入口的顺�
     'Header="添加操作"',
     'Header="逻辑类"',
     'AutomationProperties.Name="运行操作"',
+    'Header="调试运行"',
+    'Header="切换到运行器"',
+    'Header="{Binding PauseResumeText}"',
+    'Header="停止"',
+    'Header="录制"',
     'Width="74"',
     'AutomationProperties.Name="应用操作"',
+    'Header="设置"',
+    'Header="日志"',
+    'Header="帮助"',
   ].map((marker) => toolbar.indexOf(marker))
   assert.ok(order.every((position) => position >= 0))
   assert.deepEqual(order, [...order].sort((left, right) => left - right))
@@ -282,4 +297,64 @@ test('顶部工具栏保持单行并保持编辑、运行、系统入口的顺�
     toolbar,
     /Header="添加操作"[\s\S]*?Header="逻辑类"[\s\S]*?Header="基础类"[\s\S]*?Header="键盘"[\s\S]*?Header="鼠标操作"[\s\S]*?Header="窗口与程序"/,
   )
+
+  const runnerMenu = toolbar.match(/<MenuItem Header="切换到运行器"[\s\S]*?<\/MenuItem>/)?.[0]
+  const pauseResumeMenu = toolbar.match(
+    /<MenuItem Header="\{Binding PauseResumeText\}"[\s\S]*?<\/MenuItem>/,
+  )?.[0]
+  assert.ok(runnerMenu, '应保留切换到运行器入口')
+  assert.match(runnerMenu, /Command="\{Binding SwitchToRunnerCommand\}"/)
+  assert.match(runnerMenu, /Text="&#xE8A7;"/)
+  assert.ok(pauseResumeMenu, '暂停和继续应合并为单个动态菜单项')
+  assert.match(pauseResumeMenu, /Command="\{Binding PauseResumeCommand\}"/)
+  assert.match(pauseResumeMenu, /Text="\{Binding PauseResumeGlyph, Mode=OneWay\}"/)
+  assert.doesNotMatch(
+    toolbar,
+    /Header="编辑器运行"|Header="独立运行"|Header="暂停"|Header="继续"|RuntimeLaunchCommand|\{Binding PauseCommand\}|\{Binding ResumeCommand\}/,
+  )
+  assert.equal([...toolbar.matchAll(/Command="\{Binding PauseResumeCommand\}"/g)].length, 1)
+
+  assert.match(mainViewModel, /public ICommand SwitchToRunnerCommand/)
+  assert.match(
+    mainViewModel,
+    /public string PauseResumeText => _runtimeState == WorkflowExecutionState\.Paused \? "继续" : "暂停"/,
+  )
+  assert.match(
+    mainViewModel,
+    /public string PauseResumeGlyph => _runtimeState == WorkflowExecutionState\.Paused \? "\\uE768" : "\\uE769"/,
+  )
+  assert.match(
+    mainViewModel,
+    /PauseResumeCommand = CreateAsyncCommand\(_ => TogglePauseResumeAsync\(\), _ => _runtimeState is WorkflowExecutionState\.Running or WorkflowExecutionState\.Paused\)/,
+  )
+  const togglePauseResume = mainViewModel.match(
+    /private Task TogglePauseResumeAsync\(\) =>[\s\S]*?Task\.CompletedTask,\s*\}?;/,
+  )?.[0]
+  assert.ok(togglePauseResume, '暂停/继续命令应按状态复用现有运行时接口')
+  assert.match(togglePauseResume, /WorkflowExecutionState\.Running => _runtime\.PauseRunAsync\(\)/)
+  assert.match(togglePauseResume, /WorkflowExecutionState\.Paused => _runtime\.ResumeRunAsync\(\)/)
+  const switchToRunner = mainViewModel.match(
+    /private async Task SwitchToRunnerAsync\(\)[\s\S]*?\n    private Task TogglePauseResumeAsync/,
+  )?.[0]
+  assert.ok(switchToRunner, '应保留切换到运行器的现有启动流程')
+  assert.match(switchToRunner, /_runtimeLauncher\.LaunchAsync\(project, _currentPath, CancellationToken\.None\)/)
+  assert.doesNotMatch(switchToRunner, /StartRunAsync|ToggleRuntimeCommand/)
+  assert.match(runtimeViewModel, /ToggleRuntimeCommand = new RelayCommand/)
+  assert.match(runtimeViewModel, /await _runtime\.StartRunAsync\(_runId, SelectedScript\.Id\)/)
+  assert.doesNotMatch(
+    mainViewModel,
+    /RuntimeLaunchCommand|\bPauseCommand\b|\bResumeCommand\b|LaunchRuntimeAsync/,
+  )
+  const applyRuntimeState = mainViewModel.match(
+    /private void ApplyRuntimeState\(WorkflowExecutionState state\)[\s\S]*?\n    \}/,
+  )?.[0]
+  assert.ok(applyRuntimeState)
+  assert.match(applyRuntimeState, /Raise\(nameof\(PauseResumeText\)\)/)
+  assert.match(applyRuntimeState, /Raise\(nameof\(PauseResumeGlyph\)\)/)
+
+  assert.match(helpWindow, /“调试运行”用于编辑阶段排查流程/)
+  assert.match(helpWindow, /“切换到运行器”用于进入独立运行界面/)
+  assert.match(helpWindow, /不会自动开始执行脚本/)
+  assert.match(helpWindow, /暂停后同一按钮会切换为“继续”/)
+  assert.doesNotMatch(helpWindow, /编辑器运行|轻量运行窗口|顶部“暂停、继续、停止”/)
 })

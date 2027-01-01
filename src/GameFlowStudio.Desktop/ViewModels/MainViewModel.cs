@@ -168,6 +168,8 @@ public sealed class MainViewModel : ObservableObject
     public string StateText { get => _stateText; private set => Set(ref _stateText, value); }
     public string CurrentNodeText { get => _currentNodeText; private set => Set(ref _currentNodeText, value); }
     public string ElapsedText { get => _elapsedText; private set => Set(ref _elapsedText, value); }
+    public string PauseResumeText => _runtimeState == WorkflowExecutionState.Paused ? "继续" : "暂停";
+    public string PauseResumeGlyph => _runtimeState == WorkflowExecutionState.Paused ? "\uE768" : "\uE769";
     public int CanvasNodeCount
     {
         get => _canvasNodeCount;
@@ -382,10 +384,10 @@ public sealed class MainViewModel : ObservableObject
     public bool IsAnyTopPanelOpen => IsLeftSidebarVisible || IsPropertiesPaneVisible || IsOutputPaneVisible;
     public ICommand NewCommand { get; private set; } = null!; public ICommand OpenCommand { get; private set; } = null!; public ICommand SaveCommand { get; private set; } = null!;
     public ICommand SaveAsCommand { get; private set; } = null!; public ICommand OpenSampleCommand { get; private set; } = null!; public ICommand RunCommand { get; private set; } = null!;
-    public ICommand RuntimeLaunchCommand { get; private set; } = null!;
+    public ICommand SwitchToRunnerCommand { get; private set; } = null!;
     public ICommand StartRecordingCommand { get; private set; } = null!;
     public ICommand StopRecordingCommand { get; private set; } = null!;
-    public ICommand PauseCommand { get; private set; } = null!; public ICommand ResumeCommand { get; private set; } = null!; public ICommand StopCommand { get; private set; } = null!;
+    public ICommand PauseResumeCommand { get; private set; } = null!; public ICommand StopCommand { get; private set; } = null!;
     public ICommand AddNodeCommand { get; private set; } = null!; public ICommand PickCoordinateCommand { get; private set; } = null!; public ICommand SelectProgramPathCommand { get; private set; } = null!;
     public ICommand NewScriptCommand { get; private set; } = null!;
     public ICommand SelectScriptCommand { get; private set; } = null!;
@@ -825,7 +827,7 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    private async Task LaunchRuntimeAsync()
+    private async Task SwitchToRunnerAsync()
     {
         if (IsWorkflowActive()) return;
 
@@ -839,6 +841,7 @@ public sealed class MainViewModel : ObservableObject
                 if (_dirty || _currentPath is null) return;
                 project = _project;
             }
+            // 切换只把项目快照交给运行器，执行必须由运行器内的用户命令发起。
             await _runtimeLauncher.LaunchAsync(project, _currentPath, CancellationToken.None);
             _runtimeLaunchInProgress = true;
             DeleteRuntimeSnapshot();
@@ -850,10 +853,17 @@ public sealed class MainViewModel : ObservableObject
         catch (Exception exception)
         {
             DeleteRuntimeSnapshot();
-            ReportOperationError(exception, "启动纯运行窗口失败");
+            ReportOperationError(exception, "切换到运行器失败");
         }
         finally { DeleteRuntimeSnapshot(); }
     }
+
+    private Task TogglePauseResumeAsync() => _runtimeState switch
+    {
+        WorkflowExecutionState.Running => _runtime.PauseRunAsync(),
+        WorkflowExecutionState.Paused => _runtime.ResumeRunAsync(),
+        _ => Task.CompletedTask,
+    };
 
     private async Task AddNodeAsync(ToolboxItem? item)
     {
@@ -1397,8 +1407,8 @@ public sealed class MainViewModel : ObservableObject
         foreach (var command in new[]
         {
             NewCommand, OpenCommand, SaveCommand, SaveAsCommand, OpenSampleCommand,
-            RunCommand, RuntimeLaunchCommand, StartRecordingCommand, StopRecordingCommand,
-            PauseCommand, ResumeCommand, StopCommand, AddNodeCommand, PickCoordinateCommand,
+            RunCommand, SwitchToRunnerCommand, StartRecordingCommand, StopRecordingCommand,
+            PauseResumeCommand, StopCommand, AddNodeCommand, PickCoordinateCommand,
             SelectProgramPathCommand, NewScriptCommand, SelectScriptCommand, OpenScriptPropertiesCommand,
             DeleteScriptCommand, CopyProjectCommand, PasteProjectCommand, CopyScriptCommand,
             PasteScriptCommand, SettingsCommand
@@ -1415,11 +1425,10 @@ public sealed class MainViewModel : ObservableObject
         NewCommand = CreateAsyncCommand(_ => ExecuteProjectOperationAsync(NewAsync), _ => IsProjectEditingEnabled); OpenCommand = CreateAsyncCommand(_ => ExecuteProjectOperationAsync(OpenAsync), _ => IsProjectEditingEnabled);
         SaveCommand = CreateAsyncCommand(_ => ExecuteProjectOperationAsync(() => SaveAsync(false)), _ => IsProjectEditingEnabled); SaveAsCommand = CreateAsyncCommand(_ => ExecuteProjectOperationAsync(() => SaveAsync(true)), _ => IsProjectEditingEnabled);
         OpenSampleCommand = CreateAsyncCommand(_ => ExecuteProjectOperationAsync(OpenSampleAsync), _ => IsProjectEditingEnabled); RunCommand = CreateAsyncCommand(_ => ExecuteProjectOperationAsync(RunAsync), _ => IsProjectEditingEnabled);
-        RuntimeLaunchCommand = CreateAsyncCommand(_ => ExecuteProjectOperationAsync(LaunchRuntimeAsync), _ => IsProjectEditingEnabled);
+        SwitchToRunnerCommand = CreateAsyncCommand(_ => ExecuteProjectOperationAsync(SwitchToRunnerAsync), _ => IsProjectEditingEnabled);
         StartRecordingCommand = CreateAsyncCommand(_ => ExecuteProjectOperationAsync(StartRecordingAsync), _ => IsProjectEditingEnabled);
         StopRecordingCommand = CreateAsyncCommand(_ => StopRecordingAsync(), _ => _inputRecorder.IsRecording && !_isRecordingFinalizing);
-        PauseCommand = CreateAsyncCommand(_ => _runtime.PauseRunAsync(), _ => _runtimeState == WorkflowExecutionState.Running);
-        ResumeCommand = CreateAsyncCommand(_ => _runtime.ResumeRunAsync(), _ => _runtimeState == WorkflowExecutionState.Paused);
+        PauseResumeCommand = CreateAsyncCommand(_ => TogglePauseResumeAsync(), _ => _runtimeState is WorkflowExecutionState.Running or WorkflowExecutionState.Paused);
         StopCommand = CreateAsyncCommand(_ => _runtime.StopRunAsync(), _ => IsWorkflowActive());
         AddNodeCommand = CreateAsyncCommand(item => ExecuteProjectOperationAsync(() => AddNodeAsync(item as ToolboxItem)), _ => IsProjectEditingEnabled);
         PickCoordinateCommand = CreateAsyncCommand(_ => ExecuteProjectOperationAsync(PickCoordinateAsync), _ => IsProjectEditingEnabled && SelectedNode?.CanPickCoordinate == true);
@@ -1672,6 +1681,8 @@ public sealed class MainViewModel : ObservableObject
     {
         _runtimeState = state;
         StateText = StateLabel(state);
+        Raise(nameof(PauseResumeText));
+        Raise(nameof(PauseResumeGlyph));
         if (state is WorkflowExecutionState.Idle or WorkflowExecutionState.Completed)
             _runCompletion?.TrySetResult(new RuntimeEventPayload { RunId = _activeRunId, State = state.ToString() });
         Raise(nameof(IsProjectEditingEnabled));

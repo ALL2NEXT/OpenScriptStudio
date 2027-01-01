@@ -18,7 +18,7 @@ public sealed class RuntimeScriptItem(RuntimeScriptInfo script) : ObservableObje
     public string Description { get; } = $"{script.NodeCount} 个节点";
 }
 
-/// <summary>Pure-run window UI. All loading, validation and execution stay in the separate Runtime worker.</summary>
+/// <summary>Runner window UI. All loading, validation and execution stay in the separate Runtime worker.</summary>
 public sealed class RuntimeViewModel : ObservableObject, IDisposable
 {
     private readonly RuntimeProcessManager _runtime;
@@ -126,7 +126,7 @@ public sealed class RuntimeViewModel : ObservableObject, IDisposable
         ResetProgress();
         try
         {
-            if (!File.Exists(_projectPath)) throw new FileNotFoundException("纯运行项目快照已不存在。", _projectPath);
+            if (!File.Exists(_projectPath)) throw new FileNotFoundException("运行器项目快照已不存在。", _projectPath);
             var validation = await _runtime.ValidateAsync(SelectedScript.Id).ConfigureAwait(false);
             if (!validation.IsValid)
             {
@@ -144,7 +144,7 @@ public sealed class RuntimeViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception)
         {
-            _logger.LogError(exception, "纯运行脚本失败");
+            _logger.LogError(exception, "运行器脚本失败");
             OnUi(() => ErrorText = exception.Message);
         }
     }

@@ -169,25 +169,20 @@
                               Padding="0"
                               VerticalAlignment="Center"
                               AutomationProperties.Name="运行操作">
-                            <MenuItem Header="编辑器运行"
+                            <MenuItem Header="调试运行"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       Command="{Binding RunCommand}">
                                 <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE768;"/></MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="独立运行"
+                            <MenuItem Header="切换到运行器"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      Command="{Binding RuntimeLaunchCommand}">
-                                <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE768;"/></MenuItem.Icon>
+                                      Command="{Binding SwitchToRunnerCommand}">
+                                <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE8A7;"/></MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="暂停"
+                            <MenuItem Header="{Binding PauseResumeText}"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      Command="{Binding PauseCommand}">
-                                <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE769;"/></MenuItem.Icon>
-                            </MenuItem>
-                            <MenuItem Header="继续"
-                                      Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      Command="{Binding ResumeCommand}">
-                                <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE768;"/></MenuItem.Icon>
+                                      Command="{Binding PauseResumeCommand}">
+                                <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="{Binding PauseResumeGlyph, Mode=OneWay}"/></MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="停止"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"

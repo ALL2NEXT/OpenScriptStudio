@@ -69,7 +69,7 @@ public partial class App : Application
                 try { File.Delete(runtimeOptions.ProjectPath); }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
-                MessageBox.Show(exception.Message, "纯运行启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(exception.Message, "运行器启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
                 await ShutdownHostAsync();
                 Shutdown(1);
                 return;

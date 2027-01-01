@@ -70,7 +70,7 @@
                         <GroupBox Header="3. 保存并试运行" Margin="0,0,0,12">
                             <StackPanel Margin="8,4,8,6">
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 在顶部“项目”菜单点击“保存项目”；首次保存需要选择 .gflow 文件位置。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击“编辑器运行”可留在画布中观察节点高亮和日志；确认无误后，可使用“独立运行”进入轻量运行窗口。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 点击“调试运行”可留在画布中观察节点高亮和日志；确认无误后，可使用“切换到运行器”进入运行器。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 自动化会真实操作鼠标、键盘和窗口，运行前请保存其他软件中的重要内容。"/>
                             </StackPanel>
                         </GroupBox>
@@ -333,19 +333,19 @@
                     <StackPanel Margin="20">
                         <TextBlock Style="{StaticResource PageTitleStyle}" Text="运行与界面"/>
                         <TextBlock Style="{StaticResource PageIntroStyle}"
-                                   Text="“调试运行”用于编辑阶段排查流程，“运行”用于日常执行。"/>
+                                   Text="“调试运行”用于编辑阶段排查流程，“切换到运行器”用于进入独立运行界面。"/>
 
                         <GroupBox Header="调试运行" Margin="0,0,0,12">
                             <StackPanel Margin="8,4,8,6">
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 在编辑器内运行当前脚本，画布会显示当前节点高亮，顶部显示状态，日志显示执行过程、耗时和错误。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 运行期间画布只读，可使用顶部“暂停、继续、停止”；结束后恢复编辑。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 运行期间画布只读，可使用顶部“暂停／继续、停止”；暂停后同一按钮会切换为“继续”，结束后恢复编辑。"/>
                             </StackPanel>
                         </GroupBox>
 
-                        <GroupBox Header="运行" Margin="0,0,0,12">
+                        <GroupBox Header="运行器" Margin="0,0,0,12">
                             <StackPanel Margin="8,4,8,6">
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 先验证并保存项目的最新内容，然后关闭编辑器并启动置顶的轻量运行窗口。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 在停止状态可选择脚本；运行窗口提供开始、暂停、继续、停止，并可切回编辑器。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• “切换到运行器”会先验证并保存项目的最新内容，然后关闭编辑器并打开置顶的运行器；不会自动开始执行脚本。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 在停止状态可选择脚本；运行器内提供“开始运行”，运行后可暂停、继续和停止，并可切回编辑器。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 两种执行方式使用相同的工作流执行逻辑，窗口、坐标和检测模式的行为一致。"/>
                             </StackPanel>
                         </GroupBox>
