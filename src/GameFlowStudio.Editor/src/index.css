@@ -39,9 +39,36 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   height: 100%;
   background: var(--canvas-bg);
 }
-.react-flow__background { opacity: .55; }
-.react-flow__edge-path { stroke: #687887; }
+.canvas-background-layer,
+.canvas-background-image,
+.canvas-grid-layer {
+  pointer-events: none;
+}
+.canvas-background-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+}
+.canvas-background-image {
+  position: absolute;
+  inset: 0;
+}
+.canvas-grid-layer {
+  z-index: 1;
+}
+.react-flow__edge-path { stroke: var(--canvas-edge, #687887); }
 .react-flow__connection-path { stroke: var(--accent); }
+.canvas-appearance-dark {
+  --canvas-edge: #91a8bd;
+}
+.canvas-appearance-dark .react-flow__edge.selected .react-flow__edge-path,
+.canvas-appearance-dark .react-flow__edge:focus .react-flow__edge-path {
+  stroke: #62b1ff;
+}
+.canvas-appearance-dark .game-node.selected {
+  box-shadow: inset 3px 0 var(--node-color), 0 0 0 2px #62b1ff, 0 4px 10px rgb(0 0 0 / 38%);
+}
 
 .canvas-view-controls {
   position: absolute;

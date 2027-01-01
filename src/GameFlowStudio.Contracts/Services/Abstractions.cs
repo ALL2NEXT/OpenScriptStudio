@@ -4,6 +4,7 @@ using GameFlowStudio.Contracts.Results;
 using GameFlowStudio.Contracts.Workflows;
 using GameFlowStudio.Contracts.States;
 using GameFlowStudio.Contracts.Recording;
+using GameFlowStudio.Contracts.Appearance;
 
 namespace GameFlowStudio.Contracts.Services;
 
@@ -225,4 +226,27 @@ public sealed class AppSettings
     public bool RecordWaitTimeDuringRecording { get; set; } = true;
     /// <summary>录制时是否将连续的可输入键盘字符合并为一个文本输入卡片。</summary>
     public bool MergeContinuousKeyboardInput { get; set; } = true;
+    public CanvasAppearance CanvasAppearance { get; set; } = CanvasAppearanceDefaults.Create();
+
+    public AppSettings Clone() => new()
+    {
+        WindowWidth = WindowWidth,
+        WindowHeight = WindowHeight,
+        ToolboxPaneWidth = ToolboxPaneWidth,
+        PropertiesPaneWidth = PropertiesPaneWidth,
+        OutputPaneHeight = OutputPaneHeight,
+        IsProjectFilesPaneVisible = IsProjectFilesPaneVisible,
+        IsScriptListPaneVisible = IsScriptListPaneVisible,
+        IsToolboxPaneVisible = IsToolboxPaneVisible,
+        IsPropertiesPaneVisible = IsPropertiesPaneVisible,
+        IsOutputPaneVisible = IsOutputPaneVisible,
+        StepCategoryLayout = StepCategoryLayout,
+        WindowLeft = WindowLeft,
+        WindowTop = WindowTop,
+        DefaultProjectDirectory = DefaultProjectDirectory,
+        GeminiApiKey = GeminiApiKey,
+        RecordWaitTimeDuringRecording = RecordWaitTimeDuringRecording,
+        MergeContinuousKeyboardInput = MergeContinuousKeyboardInput,
+        CanvasAppearance = CanvasAppearance.Clone()
+    };
 }

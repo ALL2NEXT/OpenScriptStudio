@@ -4,10 +4,13 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
+using GameFlowStudio.Storage.Appearance;
 
 namespace GameFlowStudio.Desktop.Services;
 
-public sealed class EditorBridge(ILogger<EditorBridge> logger) : IEditorBridge, IDisposable
+public sealed class EditorBridge(
+    ILogger<EditorBridge> logger,
+    ICanvasBackgroundAssetStore canvasBackgroundAssets) : IEditorBridge, IDisposable
 {
     private readonly object _stateSync = new();
     private readonly Queue<string> _queue = new();
@@ -64,6 +67,11 @@ public sealed class EditorBridge(ILogger<EditorBridge> logger) : IEditorBridge, 
                 core.WebMessageReceived += OnWebMessageReceived;
                 _subscribedCore = core;
                 core.SetVirtualHostNameToFolderMapping("app.gameflow", assets, CoreWebView2HostResourceAccessKind.DenyCors);
+                Directory.CreateDirectory(canvasBackgroundAssets.DirectoryPath);
+                core.SetVirtualHostNameToFolderMapping(
+                    CanvasAppearanceBridge.AssetVirtualHost,
+                    canvasBackgroundAssets.DirectoryPath,
+                    CoreWebView2HostResourceAccessKind.DenyCors);
                 webView.Source = new("https://app.gameflow/index.html");
             }
         }

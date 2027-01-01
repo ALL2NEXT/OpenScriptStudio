@@ -8,6 +8,7 @@ using GameFlowStudio.Desktop.Interaction;
 using GameFlowStudio.Desktop.Logging;
 using GameFlowStudio.Storage.Projects;
 using GameFlowStudio.Storage.Settings;
+using GameFlowStudio.Storage.Appearance;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -30,6 +31,7 @@ public partial class App : Application
             {
                 services.AddSingleton<IProjectStorageService, ProjectStorageService>();
                 services.AddSingleton<ISettingsStorageService, SettingsStorageService>();
+                services.AddSingleton<ICanvasBackgroundAssetStore, CanvasBackgroundAssetStore>();
                 services.AddSingleton<IDesktopCaptureService, DesktopCaptureService>();
                 services.AddSingleton<IWindowPickerService, DesktopWindowPickerService>();
                 services.AddSingleton<IInputRecordingService, GlobalInputRecordingService>();

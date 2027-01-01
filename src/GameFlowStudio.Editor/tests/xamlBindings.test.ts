@@ -7,7 +7,6 @@ test('全局原生资源精简并移除废弃控件和样式', () => {
   const desktopDirectory = resolve('..', 'GameFlowStudio.Desktop')
   const viewsDirectory = resolve(desktopDirectory, 'Views')
   const app = readFileSync(resolve(desktopDirectory, 'App.xaml'), 'utf8')
-  const mainWindow = readFileSync(resolve(viewsDirectory, 'MainWindow.xaml'), 'utf8')
   const mainWindowCode = readFileSync(resolve(viewsDirectory, 'MainWindow.xaml.cs'), 'utf8')
   const viewFiles = readdirSync(viewsDirectory).filter(name => name.endsWith('.xaml'))
   const viewXaml = viewFiles
@@ -61,7 +60,7 @@ test('顶部菜单使用原生图标、标题与分隔符并保持现有布局',
   const mainWindowCode = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml.cs'), 'utf8')
   const menuIconStyle = mainWindow.match(/<Style x:Key="MenuIconStyle"[\s\S]*?<\/Style>/)?.[0]
   const createMenuIcon = mainWindowCode.match(
-    /private static TextBlock CreateMenuIcon\(string icon\)[\s\S]*?\n    \}/,
+    /private static TextBlock CreateMenuIcon\(string icon\)[\s\S]*?\n {4}\}/,
   )?.[0]
 
   assert.doesNotMatch(mainWindow, /ControlTemplate|HeaderTemplate|MenuIconHeaderTemplate|TopToolbarSeparatorStyle/)
@@ -334,7 +333,7 @@ test('顶部工具栏保持单行并保持调试、运行器、状态和系统�
   assert.match(togglePauseResume, /WorkflowExecutionState\.Running => _runtime\.PauseRunAsync\(\)/)
   assert.match(togglePauseResume, /WorkflowExecutionState\.Paused => _runtime\.ResumeRunAsync\(\)/)
   const switchToRunner = mainViewModel.match(
-    /private async Task SwitchToRunnerAsync\(\)[\s\S]*?\n    private Task TogglePauseResumeAsync/,
+    /private async Task SwitchToRunnerAsync\(\)[\s\S]*?\n {4}private Task TogglePauseResumeAsync/,
   )?.[0]
   assert.ok(switchToRunner, '应保留切换到运行器的现有启动流程')
   assert.match(switchToRunner, /_runtimeLauncher\.LaunchAsync\(project, _currentPath, CancellationToken\.None\)/)
@@ -346,7 +345,7 @@ test('顶部工具栏保持单行并保持调试、运行器、状态和系统�
     /RuntimeLaunchCommand|\bPauseCommand\b|\bResumeCommand\b|LaunchRuntimeAsync/,
   )
   const applyRuntimeState = mainViewModel.match(
-    /private void ApplyRuntimeState\(WorkflowExecutionState state\)[\s\S]*?\n    \}/,
+    /private void ApplyRuntimeState\(WorkflowExecutionState state\)[\s\S]*?\n {4}\}/,
   )?.[0]
   assert.ok(applyRuntimeState)
   assert.match(applyRuntimeState, /Raise\(nameof\(PauseResumeText\)\)/)

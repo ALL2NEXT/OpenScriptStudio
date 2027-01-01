@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using GameFlowStudio.Contracts.Appearance;
 using GameFlowStudio.Contracts.Services;
 using GameFlowStudio.Contracts.Workflows;
 using GameFlowStudio.Storage.Serialization;
@@ -99,6 +100,7 @@ public sealed class SettingsStorageService : ISettingsStorageService
         settings.StepCategoryLayout ??= defaults.StepCategoryLayout;
         settings.DefaultProjectDirectory ??= defaults.DefaultProjectDirectory;
         settings.GeminiApiKey ??= defaults.GeminiApiKey;
+        settings.CanvasAppearance = CanvasAppearanceValidator.Normalize(settings.CanvasAppearance);
         return settings;
     }
 }

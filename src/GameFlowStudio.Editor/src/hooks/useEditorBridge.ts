@@ -32,6 +32,7 @@ interface EditorBridgeHandlers {
   updateExecutionStatus: (nodeId: string, status: 'running' | 'success' | 'error') => void
   clearExecutionState: () => void
   setReadOnly: (readOnly: boolean) => void
+  updateCanvasAppearance: (payload: unknown) => void
   executeContextMenuAction: (command: EditorContextMenuCommand) => void
   executeCanvasAction: (action: EditorCanvasAction) => void
 }
@@ -128,6 +129,9 @@ function routeMessage(message: BridgeMessage, handlers: EditorBridgeHandlers): v
       handlers.executeCanvasAction(payload.action)
       break
     }
+    case 'update_canvas_appearance':
+      handlers.updateCanvasAppearance(message.payload)
+      break
   }
 }
 

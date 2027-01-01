@@ -7,6 +7,7 @@ using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
+using GameFlowStudio.Contracts.Appearance;
 using GameFlowStudio.Contracts.Enums;
 using GameFlowStudio.Contracts.Nodes;
 using GameFlowStudio.Contracts.Recording;
@@ -17,6 +18,7 @@ using GameFlowStudio.Desktop.Services;
 using GameFlowStudio.Desktop.Logging;
 using GameFlowStudio.Desktop.Interaction;
 using GameFlowStudio.Protocol;
+using GameFlowStudio.Storage.Appearance;
 using Microsoft.Extensions.Logging;
 using ScriptInteractionModeValue = GameFlowStudio.Contracts.Enums.ScriptInteractionMode;
 
@@ -28,6 +30,7 @@ public sealed class MainViewModel : ObservableObject
     private readonly RuntimeProcessManager _runtime;
     private readonly IProjectStorageService _storage;
     private readonly ISettingsStorageService _settingsStorage;
+    private readonly ICanvasBackgroundAssetStore _canvasBackgroundAssets;
     private readonly IFileDialogService _dialogs;
     private readonly ICoordinatePickerService _coordinatePicker;
     private readonly IColorPickerService _colorPicker;
@@ -108,7 +111,7 @@ public sealed class MainViewModel : ObservableObject
     private int _scriptDefaultNodeDelayMs = AutomationScript.DefaultNodeDelayMilliseconds;
 
     public MainViewModel(IEditorBridge editor, RuntimeProcessManager runtime, IProjectStorageService storage,
-        ISettingsStorageService settingsStorage, IFileDialogService dialogs, ICoordinatePickerService coordinatePicker,
+        ISettingsStorageService settingsStorage, ICanvasBackgroundAssetStore canvasBackgroundAssets, IFileDialogService dialogs, ICoordinatePickerService coordinatePicker,
         IColorPickerService colorPicker,
         IRectanglePickerService rectanglePicker, IImageCaptureService imageCapture,
         ICoordinatePickModeService coordinatePickMode,
@@ -117,6 +120,7 @@ public sealed class MainViewModel : ObservableObject
         GameFlowLogProvider logProvider, ILogger<MainViewModel> logger)
     {
         _editor = editor; _runtime = runtime; _storage = storage; _settingsStorage = settingsStorage;
+        _canvasBackgroundAssets = canvasBackgroundAssets;
         _dialogs = dialogs; _coordinatePicker = coordinatePicker; _colorPicker = colorPicker; _rectanglePicker = rectanglePicker; _imageCapture = imageCapture;
         _coordinatePickMode = coordinatePickMode; _windowSelection = windowSelection; _windows = windows; _relativeCoordinatePicker = relativeCoordinatePicker; _runtimeLauncher = runtimeLauncher; _inputRecorder = inputRecorder; _logger = logger;
         ToolboxGroups = NodeCatalog.Groups;
@@ -411,6 +415,8 @@ public sealed class MainViewModel : ObservableObject
     public async Task InitializeAsync()
     {
         Settings = await _settingsStorage.LoadAsync(CancellationToken.None);
+        Settings.CanvasAppearance = CanvasAppearanceBridge.PrepareForEditor(Settings.CanvasAppearance, _canvasBackgroundAssets);
+        _canvasBackgroundAssets.DeleteUnused([CanvasAppearanceBridge.GetActiveAssetId(Settings.CanvasAppearance)]);
         ApplyPaneLayout();
         ApplyStepLayout();
         ProjectName = _project.Project.Name;
@@ -459,6 +465,7 @@ public sealed class MainViewModel : ObservableObject
             {
                   case "editor_ready":
                       await _editor.SendAsync("initialize_editor", CreateEditorSnapshot(ActiveScript));
+                      await SyncCanvasAppearanceAsync(Settings.CanvasAppearance);
                       if (_editorReadOnlyRequested)
                           await SetEditorReadOnlyAsync(true);
                       break;
@@ -1198,11 +1205,20 @@ public sealed class MainViewModel : ObservableObject
     private async Task EditSettingsAsync()
     {
         CapturePaneLayout();
-        if (!_dialogs.EditSettings(Settings)) return;
+        if (!_dialogs.EditSettings(Settings, PreviewCanvasAppearance)) return;
         ApplyPaneVisibility();
         ApplyStepLayout();
         await _settingsStorage.SaveAsync(Settings, CancellationToken.None);
+        await SyncCanvasAppearanceAsync(Settings.CanvasAppearance);
     }
+
+    private void PreviewCanvasAppearance(CanvasAppearance appearance) =>
+        ObserveTask(SyncCanvasAppearanceAsync(appearance), "同步画布外观预览失败");
+
+    private Task SyncCanvasAppearanceAsync(CanvasAppearance appearance) =>
+        _editor.SendAsync(
+            "update_canvas_appearance",
+            CanvasAppearanceBridge.CreatePayload(appearance, _canvasBackgroundAssets));
 
     private AutomationScript ActiveScript =>
         _project.Scripts.First(script => script.Id == _activeScriptId);

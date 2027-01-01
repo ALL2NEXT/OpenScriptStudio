@@ -1,7 +1,9 @@
 using System.IO;
 using System.Windows;
+using GameFlowStudio.Contracts.Appearance;
 using GameFlowStudio.Contracts.Services;
 using GameFlowStudio.Desktop.Views;
+using GameFlowStudio.Storage.Appearance;
 using Microsoft.Win32;
 
 namespace GameFlowStudio.Desktop.Services;
@@ -14,11 +16,11 @@ public interface IFileDialogService
     bool ConfirmDiscardChanges();
     bool ConfirmDiscardRecording();
     void ShowError(string message);
-    bool EditSettings(AppSettings settings);
+    bool EditSettings(AppSettings settings, Action<CanvasAppearance>? appearancePreview = null);
     void ShowHelp();
 }
 
-public sealed class FileDialogService : IFileDialogService
+public sealed class FileDialogService(ICanvasBackgroundAssetStore canvasBackgroundAssets) : IFileDialogService
 {
     public string? OpenProject(string? initialDirectory = null) { var dialog = new OpenFileDialog { Filter = "OpenScript Studio 项目 (*.gflow)|*.gflow|JSON 文件 (*.json)|*.json", InitialDirectory = initialDirectory }; return dialog.ShowDialog() == true ? dialog.FileName : null; }
     public string? OpenProgram(string? initialDirectory = null)
@@ -36,12 +38,22 @@ public sealed class FileDialogService : IFileDialogService
     public bool ConfirmDiscardChanges() => MessageBox.Show("当前项目有未保存的更改，是否放弃？", "OpenScript Studio", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
     public bool ConfirmDiscardRecording() => MessageBox.Show("操作录制仍在进行，关闭软件会丢弃本次录制。是否继续关闭？", "OpenScript Studio", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
     public void ShowError(string message) => MessageBox.Show(message, "OpenScript Studio", MessageBoxButton.OK, MessageBoxImage.Error);
-    public bool EditSettings(AppSettings settings)
+    public bool EditSettings(AppSettings settings, Action<CanvasAppearance>? appearancePreview = null)
     {
-        var copy = new AppSettings { WindowWidth = settings.WindowWidth, WindowHeight = settings.WindowHeight, ToolboxPaneWidth = settings.ToolboxPaneWidth, PropertiesPaneWidth = settings.PropertiesPaneWidth, OutputPaneHeight = settings.OutputPaneHeight, IsProjectFilesPaneVisible = settings.IsProjectFilesPaneVisible, IsScriptListPaneVisible = settings.IsScriptListPaneVisible, IsToolboxPaneVisible = settings.IsToolboxPaneVisible, IsPropertiesPaneVisible = settings.IsPropertiesPaneVisible, IsOutputPaneVisible = settings.IsOutputPaneVisible, StepCategoryLayout = settings.StepCategoryLayout, WindowLeft = settings.WindowLeft, WindowTop = settings.WindowTop, DefaultProjectDirectory = settings.DefaultProjectDirectory, GeminiApiKey = settings.GeminiApiKey, RecordWaitTimeDuringRecording = settings.RecordWaitTimeDuringRecording, MergeContinuousKeyboardInput = settings.MergeContinuousKeyboardInput };
-        if (new SettingsWindow(copy) { Owner = Application.Current.MainWindow }.ShowDialog() != true) return false;
+        var copy = settings.Clone();
+        var originalAppearance = copy.CanvasAppearance.Clone();
+        if (new SettingsWindow(copy, canvasBackgroundAssets, appearancePreview) { Owner = Application.Current.MainWindow }.ShowDialog() != true)
+        {
+            appearancePreview?.Invoke(originalAppearance);
+            return false;
+        }
         settings.IsProjectFilesPaneVisible = copy.IsProjectFilesPaneVisible; settings.IsScriptListPaneVisible = copy.IsScriptListPaneVisible; settings.IsToolboxPaneVisible = copy.IsToolboxPaneVisible; settings.IsPropertiesPaneVisible = copy.IsPropertiesPaneVisible; settings.IsOutputPaneVisible = copy.IsOutputPaneVisible;
         settings.DefaultProjectDirectory = copy.DefaultProjectDirectory; settings.GeminiApiKey = copy.GeminiApiKey; settings.StepCategoryLayout = copy.StepCategoryLayout; settings.RecordWaitTimeDuringRecording = copy.RecordWaitTimeDuringRecording; settings.MergeContinuousKeyboardInput = copy.MergeContinuousKeyboardInput;
+        if (copy.CanvasAppearance.Background.Type != "image")
+            copy.CanvasAppearance.Background.Image.AssetId = string.Empty;
+        settings.CanvasAppearance = copy.CanvasAppearance.Clone();
+        canvasBackgroundAssets.DeleteUnused([CanvasAppearanceBridge.GetActiveAssetId(settings.CanvasAppearance)]);
+        appearancePreview?.Invoke(settings.CanvasAppearance);
         return true;
     }
 

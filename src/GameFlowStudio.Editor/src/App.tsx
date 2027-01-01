@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import {
-  Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useReactFlow, useViewport,
+  ReactFlow, ReactFlowProvider, useReactFlow, useViewport,
   type Connection, type Edge, type NodeMouseHandler, type OnSelectionChangeParams,
 } from '@xyflow/react'
+import { CanvasBackground } from './components/CanvasBackground'
 import { EditorErrorBoundary } from './components/EditorErrorBoundary'
+import { CanvasGridLayer } from './components/CanvasGridLayer'
+import { isDarkCanvasBackground } from './appearance/validation'
 import {
   useEditorBridge,
   type EditorCanvasAction,
   type EditorContextMenuCommand,
   type EditorContextMenuTarget,
 } from './hooks/useEditorBridge'
+import { useCanvasAppearance } from './hooks/useCanvasAppearance'
 import { useNodeClipboard } from './hooks/useNodeClipboard'
 import { useWorkflowDocument } from './hooks/useWorkflowDocument'
 import { GameNodeView } from './nodes/GameNode'
@@ -36,6 +40,7 @@ function EditorCanvas() {
   const { nodes, edges, selectNodes, selectAllNodes, invertNodeSelection, groupNodes, toggleGroup, ungroup, deleteNodes, deleteEdges, arrangeNodes } = document
   const flow = useReactFlow<GameFlowNode, Edge>()
   const { zoom } = useViewport()
+  const { appearance, imageUrl, updateAppearance } = useCanvasAppearance()
   const nodeTypes = useMemo(() => ({ gameNode: GameNodeView, groupNode: GroupNodeView }), [])
   const renderEdges = useMemo(() => edges.map(edge => ({ ...edge, style: { ...edge.style, strokeWidth: 2 } })), [edges])
   const { copyNodes, pasteNodes, hasCopiedNodes } = useNodeClipboard(document.nodes, document.setNodes, document.readOnly, document.markChanged)
@@ -149,9 +154,10 @@ function EditorCanvas() {
     updateExecutionStatus: document.updateExecutionStatus,
     clearExecutionState: document.clearExecutionState,
     setReadOnly: document.setReadOnly,
+    updateCanvasAppearance: updateAppearance,
     executeContextMenuAction,
     executeCanvasAction,
-  }), [document.addNode, document.clearExecutionState, document.exportDocument, document.importDocument, document.setReadOnly, document.updateExecutionStatus, document.updateNodeData, executeCanvasAction, executeContextMenuAction])
+  }), [document.addNode, document.clearExecutionState, document.exportDocument, document.importDocument, document.setReadOnly, document.updateExecutionStatus, document.updateNodeData, executeCanvasAction, executeContextMenuAction, updateAppearance])
 
   useEditorBridge(bridgeHandlers)
 
@@ -271,6 +277,7 @@ function EditorCanvas() {
     {document.nodes.length === 0 && <div className="empty-hint"><div><strong>暂无节点</strong><br />从顶部工具栏添加操作卡片</div></div>}
     <ReactFlow
       nodes={document.nodes} edges={renderEdges} nodeTypes={nodeTypes}
+      className={isDarkCanvasBackground(appearance) ? 'canvas-appearance-dark' : undefined}
       onNodesChange={document.onNodesChange} onEdgesChange={document.onEdgesChange}
       onConnect={document.onConnect} isValidConnection={isValidConnection} onSelectionChange={onSelectionChange}
       onNodeContextMenu={onNodeContextMenu} onEdgeContextMenu={onEdgeContextMenu} onPaneContextMenu={onPaneContextMenu}
@@ -278,7 +285,8 @@ function EditorCanvas() {
       deleteKeyCode={document.readOnly ? null : ['Backspace', 'Delete']}
       proOptions={{ hideAttribution: true }}
       minZoom={.2} maxZoom={1.5}>
-      <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="var(--canvas-grid)" />
+      <CanvasBackground appearance={appearance} imageUrl={imageUrl} />
+      <CanvasGridLayer grid={appearance.grid} />
     </ReactFlow>
     <div className="canvas-view-controls" role="toolbar" aria-label="画布视图控制">
       <span className="canvas-view-summary">
