@@ -13,8 +13,9 @@
 - `editor_ready`：编辑器已安装消息监听器。
 - `workflow_changed`：画布被修改，用于未保存状态。
 - `node_selected`：单选节点及其 data；无单选时 payload 为 null。
-- `context_menu_request`：请求宿主在画布右键位置打开原生 WPF 菜单，携带目标类型、目标 ID、只读状态、选中数量与剪贴板状态。
+- `context_menu_request`：请求宿主在画布右键位置打开原生 WPF 菜单，携带目标类型、目标 ID、只读状态、选中数量、节点数量与剪贴板状态。
 - `node_context_menu`：请求宿主显示节点属性窗口，并携带当前节点信息。
+- `canvas_stats_changed`：当前脚本的节点数量变化，用于更新“整理当前流程”菜单项的可用状态。
 - `workflow_exported`：最新项目快照，响应导出请求。
 - `workflow_imported`：工作流导入已通过前端校验并被接受，响应带确认的导入请求。
 - `editor_readonly_set`：编辑器已接受只读状态，响应带确认的只读切换请求。
@@ -30,6 +31,7 @@
 - `update_node_data`：按 nodeId 合并名称、enabled 和 parameters。
 - `highlight_node`、`mark_node_success`、`mark_node_error`、`clear_execution_state`：执行状态。
 - `request_set_editor_readonly`：切换结构和属性数据的只读状态并等待 `editor_readonly_set` 确认；仍允许选择、缩放和平移。
-- `context_menu_action`：执行用户从原生右键菜单选择的操作，payload 为 `target`、`targetId` 与 `action`。
+- `context_menu_action`：执行用户从原生右键菜单选择的操作，payload 为 `target`、`targetId` 与 `action`，画布菜单的 `arrange` 用于整理当前流程。
+- `canvas_action`：执行宿主发起的画布操作；当前用于顶部“脚本”菜单的 `arrange`（整理当前流程）。
 
 C# 使用 `CoreWebView2.PostWebMessageAsJson` 与 `CoreWebView2.WebMessageReceived`；React 使用 `window.chrome.webview.postMessage` 和 message 事件。协议不使用 `ExecuteScriptAsync`，也不拼接不可信脚本。

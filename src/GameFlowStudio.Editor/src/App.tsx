@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import {
-  Background, BackgroundVariant, ControlButton, Controls, ReactFlow, ReactFlowProvider, useReactFlow,
+  Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useReactFlow, useViewport,
   type Connection, type Edge, type NodeMouseHandler, type OnSelectionChangeParams,
 } from '@xyflow/react'
 import { EditorErrorBoundary } from './components/EditorErrorBoundary'
-import { useEditorBridge, type EditorContextMenuCommand, type EditorContextMenuTarget } from './hooks/useEditorBridge'
+import {
+  useEditorBridge,
+  type EditorCanvasAction,
+  type EditorContextMenuCommand,
+  type EditorContextMenuTarget,
+} from './hooks/useEditorBridge'
 import { useNodeClipboard } from './hooks/useNodeClipboard'
 import { useWorkflowDocument } from './hooks/useWorkflowDocument'
 import { GameNodeView } from './nodes/GameNode'
@@ -28,12 +33,14 @@ interface SelectionBox {
 
 function EditorCanvas() {
   const document = useWorkflowDocument()
-  const { nodes, edges, selectNodes, selectAllNodes, invertNodeSelection, groupNodes, toggleGroup, ungroup, deleteNodes, deleteEdges } = document
+  const { nodes, edges, selectNodes, selectAllNodes, invertNodeSelection, groupNodes, toggleGroup, ungroup, deleteNodes, deleteEdges, arrangeNodes } = document
   const flow = useReactFlow<GameFlowNode, Edge>()
+  const { zoom } = useViewport()
   const nodeTypes = useMemo(() => ({ gameNode: GameNodeView, groupNode: GroupNodeView }), [])
   const renderEdges = useMemo(() => edges.map(edge => ({ ...edge, style: { ...edge.style, strokeWidth: 2 } })), [edges])
   const { copyNodes, pasteNodes, hasCopiedNodes } = useNodeClipboard(document.nodes, document.setNodes, document.readOnly, document.markChanged)
   const selectedNodeIds = useMemo(() => nodes.filter(node => node.selected && !node.data.group).map(node => node.id), [nodes])
+  const actionNodeCount = useMemo(() => nodes.filter(node => !node.data.group).length, [nodes])
   const [selectionBox, setSelectionBox] = useState<SelectionBox | null>(null)
   const rightSelection = useRef<RightSelectionState | null>(null)
 
@@ -48,8 +55,9 @@ function EditorCanvas() {
       readOnly: document.readOnly,
       selectedCount,
       hasCopiedNodes,
+      nodeCount: actionNodeCount,
     })
-  }, [document.readOnly, hasCopiedNodes])
+  }, [actionNodeCount, document.readOnly, hasCopiedNodes])
 
   const executeContextMenuAction = useCallback(({ target, targetId, action }: EditorContextMenuCommand) => {
     if (document.readOnly && action !== 'properties') return
@@ -86,6 +94,9 @@ function EditorCanvas() {
       case 'group':
         if (target === 'canvas' || target === 'node') groupNodes(selectedNodeIds)
         break
+      case 'arrange':
+        if (target === 'canvas') arrangeNodes()
+        break
       case 'properties': {
         if (target !== 'node' || !targetId) return
         const node = nodes.find(item => item.id === targetId)
@@ -106,9 +117,29 @@ function EditorCanvas() {
         break
     }
   }, [
-    copyNodes, deleteEdges, deleteNodes, document.readOnly, groupNodes, invertNodeSelection, nodes, pasteNodes,
+    arrangeNodes, copyNodes, deleteEdges, deleteNodes, document.readOnly, groupNodes, invertNodeSelection, nodes, pasteNodes,
     selectAllNodes, selectNodes, selectedNodeIds, toggleGroup, ungroup,
   ])
+
+  const executeCanvasAction = useCallback((action: EditorCanvasAction) => {
+    switch (action) {
+      case 'zoomIn':
+        void flow.zoomIn({ duration: 150 })
+        break
+      case 'zoomOut':
+        void flow.zoomOut({ duration: 150 })
+        break
+      case 'resetZoom':
+        void flow.zoomTo(1, { duration: 150 })
+        break
+      case 'fitView':
+        void flow.fitView({ padding: .1, minZoom: .2, maxZoom: 1, duration: 220 })
+        break
+      case 'arrange':
+        arrangeNodes()
+        break
+    }
+  }, [arrangeNodes, flow])
 
   const bridgeHandlers = useMemo(() => ({
     exportDocument: document.exportDocument,
@@ -119,9 +150,15 @@ function EditorCanvas() {
     clearExecutionState: document.clearExecutionState,
     setReadOnly: document.setReadOnly,
     executeContextMenuAction,
-  }), [document.addNode, document.clearExecutionState, document.exportDocument, document.importDocument, document.setReadOnly, document.updateExecutionStatus, document.updateNodeData, executeContextMenuAction])
+    executeCanvasAction,
+  }), [document.addNode, document.clearExecutionState, document.exportDocument, document.importDocument, document.setReadOnly, document.updateExecutionStatus, document.updateNodeData, executeCanvasAction, executeContextMenuAction])
 
   useEditorBridge(bridgeHandlers)
+
+  const zoomPercent = Math.round(zoom * 100)
+  useEffect(() => {
+    postBridgeMessage('canvas_stats_changed', { nodeCount: actionNodeCount })
+  }, [actionNodeCount])
 
   useEffect(() => {
     const onPointerMove = (event: PointerEvent) => {
@@ -211,7 +248,7 @@ function EditorCanvas() {
   const onEditorPointerDownCapture = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 2 || event.pointerType !== 'mouse') return
     const target = event.target instanceof Element ? event.target : null
-    if (target?.closest('.react-flow__node, .react-flow__edge, .react-flow__controls, .flow-toolbar, .empty-hint')) return
+    if (target?.closest('.react-flow__node, .react-flow__edge, .canvas-view-controls, .empty-hint')) return
 
     event.preventDefault()
     event.stopPropagation()
@@ -242,17 +279,18 @@ function EditorCanvas() {
       proOptions={{ hideAttribution: true }}
       minZoom={.2} maxZoom={1.5}>
       <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="var(--canvas-grid)" />
-      <Controls showInteractive={false} position="top-left">
-        <ControlButton className="organize-control-button" onClick={document.arrangeNodes} disabled={document.readOnly || document.nodes.length < 2} aria-label="紧凑整理流程" title="紧凑整理并聚焦流程">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <rect x="3" y="3" width="6" height="5" rx="1" />
-            <rect x="15" y="3" width="6" height="5" rx="1" />
-            <rect x="9" y="16" width="6" height="5" rx="1" />
-            <path d="M9 5.5h6M6 8v4c0 .8.7 1.5 1.5 1.5h4.5M18 8v4c0 .8-.7 1.5-1.5 1.5H12" />
-          </svg>
-        </ControlButton>
-      </Controls>
     </ReactFlow>
+    <div className="canvas-view-controls" role="toolbar" aria-label="画布视图控制">
+      <span className="canvas-view-summary">
+        {actionNodeCount} 个节点 · 已选 {selectedNodeIds.length}
+      </span>
+      <span className="canvas-view-divider" aria-hidden="true" />
+      <button type="button" onClick={() => executeCanvasAction('zoomOut')} title="缩小画布" aria-label="缩小画布">−</button>
+      <button type="button" className="canvas-view-zoom" onClick={() => executeCanvasAction('resetZoom')} title="恢复到 100%" aria-label="恢复画布缩放比例">{zoomPercent}%</button>
+      <button type="button" onClick={() => executeCanvasAction('zoomIn')} title="放大画布" aria-label="放大画布">+</button>
+      <span className="canvas-view-divider" aria-hidden="true" />
+      <button type="button" className="canvas-view-fit" onClick={() => executeCanvasAction('fitView')} title="将全部流程适应到可视区域">适应画布</button>
+    </div>
     {selectionBox && <div className="right-selection-box" style={selectionBox} aria-hidden="true" />}
   </div>
 }

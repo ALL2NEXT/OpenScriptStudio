@@ -353,7 +353,8 @@
                         <GroupBox Header="顶部工具栏与面板" Margin="0,0,0,12">
                             <StackPanel Margin="8,4,8,6">
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 项目、脚本、添加操作、运行控制、状态和日志集中在窗口顶部；展开项使用原生菜单显示。"/>
-                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 画布右键菜单使用系统原生菜单；属性与日志分别在独立的原生窗口中显示。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 画布右键菜单使用系统原生菜单；缩放、比例恢复和适应画布位于画布右下角的紧凑工具条；“整理流程”位于顶部“脚本”菜单和画布右键菜单。"/>
+                                <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 属性与日志分别在独立的原生窗口中显示。"/>
                                 <TextBlock Style="{StaticResource BulletTextStyle}" Text="• 录制或运行期间，与项目和脚本有关的编辑操作会暂时禁用，结束后自动恢复。"/>
                             </StackPanel>
                         </GroupBox>

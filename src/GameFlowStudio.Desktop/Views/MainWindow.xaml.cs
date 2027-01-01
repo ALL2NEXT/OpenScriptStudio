@@ -159,6 +159,7 @@ public partial class MainWindow : Window
         }
         ScriptMenu.Items.Add(new Separator());
         var activeScript = _viewModel.Scripts.FirstOrDefault(script => script.IsActive);
+        ScriptMenu.Items.Add(CreateScriptMenuItem("\uE8AB", "整理当前流程", _viewModel.ArrangeCanvasCommand));
         ScriptMenu.Items.Add(CreateScriptMenuItem("\uE8C8", "复制当前脚本", _viewModel.CopyScriptCommand, activeScript));
         ScriptMenu.Items.Add(CreateScriptMenuItem("\uE9E9", "当前脚本属性", _viewModel.OpenScriptPropertiesCommand, activeScript));
         ScriptMenu.Items.Add(CreateScriptMenuItem("\uE74D", "删除当前脚本", _viewModel.DeleteScriptCommand, activeScript));
@@ -206,6 +207,7 @@ public partial class MainWindow : Window
         var readOnly = ReadBoolean(payload, "readOnly");
         var hasCopiedNodes = ReadBoolean(payload, "hasCopiedNodes");
         var selectedCount = ReadInt32(payload, "selectedCount");
+        var nodeCount = ReadInt32(payload, "nodeCount");
         var menu = new ContextMenu
         {
             PlacementTarget = EditorWebView,
@@ -223,6 +225,7 @@ public partial class MainWindow : Window
                 AddEditorMenuItem(menu.Items, "全选", target, targetId, "selectAll", !readOnly);
                 AddEditorMenuItem(menu.Items, "反选", target, targetId, "invert", !readOnly);
                 menu.Items.Add(new Separator());
+                AddEditorMenuItem(menu.Items, "整理流程", target, targetId, "arrange", !readOnly && nodeCount >= 2);
                 AddEditorMenuItem(menu.Items, "折叠", target, targetId, "group", !readOnly && selectedCount >= 2);
                 break;
             case "edge":

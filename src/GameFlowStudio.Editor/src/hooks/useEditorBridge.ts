@@ -4,6 +4,7 @@ import type { BridgeMessage, NodeDataUpdate, NodeType, WorkflowDocument } from '
 import { isNodeDataUpdate, isNodeType, isWorkflowDocument, readRecord } from '../types/workflowGuards'
 
 export type EditorContextMenuTarget = 'canvas' | 'node' | 'edge' | 'group'
+export type EditorCanvasAction = 'zoomIn' | 'zoomOut' | 'resetZoom' | 'fitView' | 'arrange'
 export type EditorContextMenuAction =
   | 'cut'
   | 'copy'
@@ -12,6 +13,7 @@ export type EditorContextMenuAction =
   | 'selectAll'
   | 'invert'
   | 'group'
+  | 'arrange'
   | 'properties'
   | 'toggleGroup'
   | 'ungroup'
@@ -31,6 +33,7 @@ interface EditorBridgeHandlers {
   clearExecutionState: () => void
   setReadOnly: (readOnly: boolean) => void
   executeContextMenuAction: (command: EditorContextMenuCommand) => void
+  executeCanvasAction: (action: EditorCanvasAction) => void
 }
 
 export function useEditorBridge(handlers: EditorBridgeHandlers): void {
@@ -118,6 +121,13 @@ function routeMessage(message: BridgeMessage, handlers: EditorBridgeHandlers): v
       })
       break
     }
+    case 'canvas_action': {
+      const payload = readRecord(message.payload)
+      if (!payload || !isCanvasAction(payload.action))
+        return reject(message.type, 'invalid canvas action')
+      handlers.executeCanvasAction(payload.action)
+      break
+    }
   }
 }
 
@@ -157,7 +167,16 @@ function isContextMenuAction(value: unknown): value is EditorContextMenuAction {
     || value === 'selectAll'
     || value === 'invert'
     || value === 'group'
+    || value === 'arrange'
     || value === 'properties'
     || value === 'toggleGroup'
     || value === 'ungroup'
+}
+
+function isCanvasAction(value: unknown): value is EditorCanvasAction {
+  return value === 'zoomIn'
+    || value === 'zoomOut'
+    || value === 'resetZoom'
+    || value === 'fitView'
+    || value === 'arrange'
 }

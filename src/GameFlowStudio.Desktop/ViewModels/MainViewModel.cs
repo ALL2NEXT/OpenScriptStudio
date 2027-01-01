@@ -51,6 +51,7 @@ public sealed class MainViewModel : ObservableObject
     private string _activeNavigationItem = "scripts";
     private string _currentNodeText = "—";
     private string _elapsedText = "—";
+    private int _canvasNodeCount;
     private bool _dirty;
     private bool _runtimeLaunchInProgress;
     private bool _isProjectOperationInProgress;
@@ -167,6 +168,17 @@ public sealed class MainViewModel : ObservableObject
     public string StateText { get => _stateText; private set => Set(ref _stateText, value); }
     public string CurrentNodeText { get => _currentNodeText; private set => Set(ref _currentNodeText, value); }
     public string ElapsedText { get => _elapsedText; private set => Set(ref _elapsedText, value); }
+    public int CanvasNodeCount
+    {
+        get => _canvasNodeCount;
+        private set
+        {
+            if (!Set(ref _canvasNodeCount, Math.Max(0, value))) return;
+            Raise(nameof(CanArrangeCanvas));
+            (ArrangeCanvasCommand as RelayCommand)?.RaiseCanExecuteChanged();
+        }
+    }
+    public bool CanArrangeCanvas => IsProjectEditingEnabled && CanvasNodeCount >= 2;
     public bool IsRecording => _isRecordingStarting || _inputRecorder.IsRecording || _isRecordingFinalizing;
     // 录制时允许当前脚本卡片上的“停止”按钮继续响应；画布自身仍由只读状态保护。
     public bool IsEditorInteractionEnabled => IsRecording || IsProjectEditingEnabled;
@@ -392,6 +404,7 @@ public sealed class MainViewModel : ObservableObject
     public ICommand ToggleOutputPaneCommand { get; private set; } = null!;
     public ICommand NavigatePaneCommand { get; private set; } = null!;
     public ICommand CloseTopPanelsCommand { get; private set; } = null!;
+    public ICommand ArrangeCanvasCommand { get; private set; } = null!;
 
     public async Task InitializeAsync()
     {
@@ -456,9 +469,21 @@ public sealed class MainViewModel : ObservableObject
                       ReadSelection(message.Payload);
                       if (!IsPropertiesPaneVisible) TogglePropertiesPane();
                       break;
+                  case "canvas_stats_changed":
+                      ReadCanvasStats(message.Payload);
+                      break;
               }
         }
         catch (Exception ex) { _logger.LogError(ex, "处理编辑器消息失败"); }
+    }
+
+    private void ReadCanvasStats(JsonElement payload)
+    {
+        if (payload.ValueKind != JsonValueKind.Object) return;
+        if (payload.TryGetProperty("nodeCount", out var nodeCount)
+            && nodeCount.ValueKind == JsonValueKind.Number
+            && nodeCount.TryGetInt32(out var nodeCountValue))
+            CanvasNodeCount = nodeCountValue;
     }
 
     private void ReadSelection(JsonElement payload)
@@ -1380,6 +1405,7 @@ public sealed class MainViewModel : ObservableObject
         })
             if (command is AsyncRelayCommand asyncCommand)
                 asyncCommand.RaiseCanExecuteChanged();
+        (ArrangeCanvasCommand as RelayCommand)?.RaiseCanExecuteChanged();
     }
     private static string StateLabel(WorkflowExecutionState state) => state switch { WorkflowExecutionState.Running => "正在运行", WorkflowExecutionState.Paused => "已暂停", WorkflowExecutionState.Stopping => "正在停止", WorkflowExecutionState.Completed => "已完成", WorkflowExecutionState.Failed => "执行失败", _ => "未运行" };
     private static string DisplayValue(JsonElement value) => value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.GetRawText();
@@ -1425,6 +1451,7 @@ public sealed class MainViewModel : ObservableObject
         ToggleOutputPaneCommand = new RelayCommand(_ => ToggleOutputPane());
         NavigatePaneCommand = new RelayCommand(NavigatePane);
         CloseTopPanelsCommand = new RelayCommand(_ => CloseTopPanels());
+        ArrangeCanvasCommand = new RelayCommand(_ => SendCanvasAction("arrange"), _ => CanArrangeCanvas);
     }
 
     private AsyncRelayCommand CreateAsyncCommand(
@@ -1715,6 +1742,9 @@ public sealed class MainViewModel : ObservableObject
 
     private void OnLogEntryAdded(object? sender, DisplayLogEntry entry) =>
         Application.Current.Dispatcher.Invoke(() => { Logs.Add(entry); while (Logs.Count > 1000) Logs.RemoveAt(0); });
+
+    private void SendCanvasAction(string action) =>
+        ObserveTask(_editor.SendAsync("canvas_action", new { action }), "画布操作失败");
 
     private void ObserveTask(Task task, string operation) => _ = ObserveTaskAsync(task, operation);
 
