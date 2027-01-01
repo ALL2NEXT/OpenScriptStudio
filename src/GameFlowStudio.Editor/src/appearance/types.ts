@@ -23,6 +23,7 @@ export interface CanvasBackground {
 
 export interface CanvasGrid {
   type: CanvasGridType
+  lastType: Exclude<CanvasGridType, 'none'>
   color: string
   opacity: number
   gap: number
@@ -34,13 +35,32 @@ export interface CanvasAppearance {
   grid: CanvasGrid
 }
 
-export interface CanvasAppearancePayload extends CanvasAppearance {
-  imageUrl?: string | null
-}
-
 export interface CanvasAppearancePreset {
   id: string
   name: string
   description: string
   appearance: CanvasAppearance
+}
+
+export interface CanvasAppearancePayload extends CanvasAppearance {
+  imageUrl?: string | null
+  presets?: CanvasAppearancePreset[]
+  customPresets?: CanvasAppearancePreset[]
+  imageUrls?: Record<string, string>
+  activePresetId?: string | null
+  gridVisible?: boolean
+  darkBackground?: boolean
+  complexBackground?: boolean
+}
+
+export interface CanvasAppearanceState {
+  appearance: CanvasAppearance
+  imageUrl: string | null
+  presets: CanvasAppearancePreset[]
+  customPresets: CanvasAppearancePreset[]
+  imageUrls: Record<string, string>
+  activePresetId: string | null
+  gridVisible: boolean
+  darkBackground: boolean
+  complexBackground: boolean
 }

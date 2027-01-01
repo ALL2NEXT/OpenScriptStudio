@@ -33,10 +33,12 @@
 - `request_set_editor_readonly`：切换结构和属性数据的只读状态并等待 `editor_readonly_set` 确认；仍允许选择、缩放和平移。
 - `context_menu_action`：执行用户从原生右键菜单选择的操作，payload 为 `target`、`targetId` 与 `action`，画布菜单的 `arrange` 用于整理当前流程。
 - `canvas_action`：执行宿主发起的画布操作；当前用于顶部“脚本”菜单的 `arrange`（整理当前流程）。
-- `update_canvas_appearance`：应用全局画布外观。payload 为 `background`、`grid` 与 `imageUrl`；`imageUrl` 仅指向受控的 `https://canvas-assets.gameflow/<assetId>` 虚拟主机。该消息只更新背景和网格层，不修改工作流文档，也不触发 `workflow_changed`。
+- `update_canvas_appearance`：应用全局画布外观。payload 包含当前 `background`、`grid`、受控的 `imageUrl`、C# 权威下发的内置/自定义预设、资源映射、当前选中预设，以及深色和复杂背景语义。该消息只更新背景和网格层，不修改工作流文档，也不触发 `workflow_changed`。
+- `canvas_preset_apply`、`canvas_grid_visibility`、`canvas_reset_appearance`：画布工具栏快捷入口请求宿主切换预设、切换网格显示或恢复默认；宿主立即应用并持久化后，再通过 `update_canvas_appearance` 回传权威状态。
+- `open_canvas_appearance_settings`：打开全局设置并直接定位到「画布外观」页。
 
 C# 使用 `CoreWebView2.PostWebMessageAsJson` 与 `CoreWebView2.WebMessageReceived`；React 使用 `window.chrome.webview.postMessage` 和 message 事件。协议不使用 `ExecuteScriptAsync`，也不拼接不可信脚本。
 
 ## 画布外观资源
 
-画布外观保存在全局 `settings.json` 的 `canvasAppearance` 字段，不写入 `.gflow`。本地背景图片由 `CanvasBackgroundAssetStore` 验证 PNG、JPEG、WebP 的文件头、尺寸、文件大小及静态帧约束后，以随机 `assetId` 复制到应用数据目录的 `canvas-backgrounds` 子目录。WebView2 只为该目录建立 `canvas-assets.gameflow` 虚拟主机映射，不向编辑器暴露任意本地路径。图片缺失、损坏或消息无效时，背景层回退到纯色，网格配置保持独立。
+画布外观保存在全局 `settings.json` 的 `canvasAppearance` 与 `canvasAppearanceCustomPresets` 字段，不写入 `.gflow`。内置预设仅在 C# 定义并由桥接下发。本地背景图片由 `CanvasBackgroundAssetStore` 验证 PNG、JPEG、WebP 的文件头、尺寸、文件大小及静态帧约束后，以随机 `assetId` 复制到应用数据目录的 `canvas-backgrounds` 子目录。WebView2 只为该目录建立 `canvas-assets.gameflow` 虚拟主机映射，不向编辑器暴露任意本地路径。清理只处理应用生成且未被当前外观或自定义预设引用的资源；图片缺失、损坏或消息无效时，背景层回退到纯色，网格配置保持独立。

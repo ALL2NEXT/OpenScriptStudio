@@ -14,7 +14,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <TabControl Grid.Row="0">
+        <TabControl x:Name="SettingsTabs" Grid.Row="0">
             <TabItem Header="项目与识别">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,12,8,8">
                     <StackPanel>
@@ -38,10 +38,10 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="画布外观">
+            <TabItem x:Name="CanvasAppearanceTab" Header="画布外观">
                 <Grid Margin="10,12,10,8">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="480"/>
+                        <ColumnDefinition Width="500"/>
                         <ColumnDefinition Width="16"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
@@ -52,26 +52,26 @@
                             <ItemsControl ItemsSource="{Binding CanvasAppearance.Presets}" Margin="0,7,0,0">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <WrapPanel/>
+                                        <UniformGrid Columns="3"/>
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <RadioButton GroupName="CanvasBackgroundPreset"
-                                                     Margin="0,0,4,6"
+                                                     Margin="0,0,4,7"
                                                      VerticalContentAlignment="Top"
                                                      IsChecked="{Binding IsSelected, Mode=OneWay}"
                                                      Checked="PresetChecked"
                                                      ToolTip="{Binding Description}">
-                                            <Border Width="84"
-                                                    Height="68"
+                                            <Border Width="118"
+                                                    Height="78"
                                                     Margin="2"
-                                                    Padding="4"
+                                                    Padding="5"
                                                     BorderBrush="{DynamicResource PanelBorderBrush}"
                                                     BorderThickness="1">
                                                 <StackPanel>
-                                                    <preview:CanvasAppearancePreview Width="66"
-                                                                                     Height="38"
+                                                    <preview:CanvasAppearancePreview Width="102"
+                                                                                     Height="48"
                                                                                      HorizontalAlignment="Center"
                                                                                      Appearance="{Binding Appearance}"/>
                                                     <TextBlock Text="{Binding Name}"
@@ -86,22 +86,101 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
 
-                            <GroupBox Header="背景设置" Margin="0,6,0,0" Padding="8">
+                            <GroupBox Header="自定义预设" Margin="0,7,0,0" Padding="7">
                                 <StackPanel>
-                                    <TextBlock Text="背景类型"/>
+                                    <ItemsControl ItemsSource="{Binding CanvasAppearance.CustomPresets}"
+                                                  Visibility="{Binding CanvasAppearance.HasCustomPresets, Converter={StaticResource BoolVisibility}}"
+                                                  Margin="0,0,0,5">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="3"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Width="140" Margin="0,0,5,7">
+                                                    <RadioButton GroupName="CanvasBackgroundPreset"
+                                                                 VerticalContentAlignment="Top"
+                                                                 IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                                                 Checked="PresetChecked"
+                                                                 ToolTip="{Binding Description}">
+                                                        <Border Width="112"
+                                                                Height="69"
+                                                                Margin="2"
+                                                                Padding="4"
+                                                                BorderBrush="{DynamicResource PanelBorderBrush}"
+                                                                BorderThickness="1">
+                                                            <preview:CanvasAppearancePreview Width="98"
+                                                                                             Height="56"
+                                                                                             HorizontalAlignment="Center"
+                                                                                             Appearance="{Binding Appearance}"
+                                                                                             ImageSource="{Binding PreviewImageSource}"/>
+                                                        </Border>
+                                                    </RadioButton>
+                                                    <DockPanel Margin="2,3,0,0">
+                                                        <Button DockPanel.Dock="Right"
+                                                                Content="删除"
+                                                                Click="DeleteCustomPresetClick"
+                                                                MinWidth="40"
+                                                                Padding="5,2"/>
+                                                        <TextBox Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                 Margin="0,0,3,0"
+                                                                 Padding="4,3"
+                                                                 MinHeight="25"/>
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right"
+                                                Content="保存当前"
+                                                Click="SaveCustomPresetClick"/>
+                                        <TextBox Text="{Binding CanvasAppearance.NewPresetName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="自定义预设名称"/>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding CanvasAppearance.CustomPresetMessage}"
+                                               Visibility="{Binding CanvasAppearance.HasCustomPresetMessage, Converter={StaticResource BoolVisibility}}"
+                                               Foreground="{DynamicResource DangerForegroundBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="3,3,3,0"/>
+                                </StackPanel>
+                            </GroupBox>
+
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <GroupBox Grid.Column="0" Header="背景类型" Padding="7">
                                     <ComboBox ItemsSource="{Binding CanvasAppearance.BackgroundTypeOptions}"
                                               DisplayMemberPath="Label"
                                               SelectedValuePath="Value"
                                               SelectedValue="{Binding CanvasAppearance.BackgroundType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                </GroupBox>
+                                <GroupBox Grid.Column="2" Header="网格类型" Padding="7">
+                                    <ComboBox ItemsSource="{Binding CanvasAppearance.GridTypeOptions}"
+                                              DisplayMemberPath="Label"
+                                              SelectedValuePath="Value"
+                                              SelectedValue="{Binding CanvasAppearance.GridType, Mode=TwoWay}"/>
+                                </GroupBox>
+                            </Grid>
 
-                                    <StackPanel Visibility="{Binding CanvasAppearance.IsSolidBackground, Converter={StaticResource BoolVisibility}}" Margin="3,8,3,0">
+                            <Expander Header="高级设置"
+                                      Margin="0,10,0,0"
+                                      IsExpanded="{Binding CanvasAppearance.IsAdvancedExpanded, Mode=TwoWay}">
+                                <StackPanel Margin="10,10,4,4">
+                                    <StackPanel Visibility="{Binding CanvasAppearance.IsSolidBackground, Converter={StaticResource BoolVisibility}}"
+                                                Margin="3,0,3,8">
                                         <TextBlock Text="背景颜色"/>
                                         <TextBox Width="110"
                                                  HorizontalAlignment="Left"
                                                  Text="{Binding CanvasAppearance.BackgroundColorInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                                     </StackPanel>
 
-                                    <StackPanel Visibility="{Binding CanvasAppearance.IsGradientBackground, Converter={StaticResource BoolVisibility}}" Margin="3,8,3,0">
+                                    <StackPanel Visibility="{Binding CanvasAppearance.IsGradientBackground, Converter={StaticResource BoolVisibility}}"
+                                                Margin="3,0,3,8">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
@@ -133,7 +212,8 @@
                                         </DockPanel>
                                     </StackPanel>
 
-                                    <StackPanel Visibility="{Binding CanvasAppearance.IsImageBackground, Converter={StaticResource BoolVisibility}}" Margin="3,8,3,0">
+                                    <StackPanel Visibility="{Binding CanvasAppearance.IsImageBackground, Converter={StaticResource BoolVisibility}}"
+                                                Margin="3,0,3,8">
                                         <TextBlock Text="本地图片"/>
                                         <DockPanel Margin="0,4,0,0">
                                             <Button DockPanel.Dock="Right"
@@ -169,18 +249,10 @@
                                                     Value="{Binding CanvasAppearance.ImageOpacity, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                                         </DockPanel>
                                     </StackPanel>
-                                </StackPanel>
-                            </GroupBox>
 
-                            <GroupBox Header="网格设置" Margin="0,12,0,0" Padding="8">
-                                <StackPanel>
-                                    <TextBlock Text="网格类型"/>
-                                    <ComboBox ItemsSource="{Binding CanvasAppearance.GridTypeOptions}"
-                                              DisplayMemberPath="Label"
-                                              SelectedValuePath="Value"
-                                              SelectedValue="{Binding CanvasAppearance.GridType, Mode=TwoWay}"/>
-                                    <StackPanel Visibility="{Binding CanvasAppearance.IsGridVisible, Converter={StaticResource BoolVisibility}}">
-                                        <TextBlock Text="网格颜色" Margin="0,8,0,0"/>
+                                    <StackPanel Visibility="{Binding CanvasAppearance.IsGridVisible, Converter={StaticResource BoolVisibility}}"
+                                                Margin="3,0,3,0">
+                                        <TextBlock Text="网格颜色"/>
                                         <TextBox Width="110"
                                                  HorizontalAlignment="Left"
                                                  Text="{Binding CanvasAppearance.GridColorInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
@@ -214,11 +286,11 @@
                                                     Value="{Binding CanvasAppearance.GridGap, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                                         </DockPanel>
                                         <CheckBox Content="自适应网格密度"
-                                                  Margin="0,10,0,0"
+                                                  Margin="0,9,0,0"
                                                   IsChecked="{Binding CanvasAppearance.AdaptiveGrid, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </StackPanel>
-                            </GroupBox>
+                            </Expander>
 
                             <TextBlock Text="{Binding CanvasAppearance.ValidationMessage}"
                                        Visibility="{Binding CanvasAppearance.HasValidationError, Converter={StaticResource BoolVisibility}}"

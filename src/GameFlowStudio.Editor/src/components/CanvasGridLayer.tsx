@@ -18,7 +18,7 @@ export function CanvasGridLayer({ grid }: CanvasGridLayerProps) {
   const gap = grid.gap * multiplier
   const common = {
     gap,
-    color: grid.color,
+    color: 'var(--canvas-grid)',
     className: 'canvas-grid-layer',
   }
 

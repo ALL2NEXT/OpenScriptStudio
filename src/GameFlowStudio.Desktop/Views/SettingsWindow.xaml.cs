@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using GameFlowStudio.Contracts.Appearance;
 using GameFlowStudio.Contracts.Services;
+using GameFlowStudio.Desktop.Services;
 using GameFlowStudio.Desktop.ViewModels;
 using GameFlowStudio.Storage.Appearance;
 using Microsoft.Win32;
@@ -16,8 +17,8 @@ public partial class SettingsWindow : Window
     private readonly AppSettings _targetSettings;
     private readonly SettingsWindowViewModel _viewModel;
     private readonly ICanvasBackgroundAssetStore _assetStore;
-    private readonly string? _originalAssetId;
-    private readonly HashSet<string> _importedAssets = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _originalAssetIds;
+    private readonly HashSet<string> _stagedAssets = new(StringComparer.OrdinalIgnoreCase);
     private bool _initialized;
     private bool _closed;
     private bool _saved;
@@ -25,7 +26,8 @@ public partial class SettingsWindow : Window
     public SettingsWindow(
         AppSettings settings,
         ICanvasBackgroundAssetStore assetStore,
-        Action<CanvasAppearance>? appearancePreviewChanged = null)
+        Action<CanvasAppearance>? appearancePreviewChanged = null,
+        SettingsPage initialPage = SettingsPage.General)
     {
         InitializeComponent();
         _targetSettings = settings;
@@ -33,7 +35,18 @@ public partial class SettingsWindow : Window
         _viewModel = new(settings, assetStore, appearancePreviewChanged);
         DataContext = _viewModel;
         GeminiApiKeyBox.Password = settings.GeminiApiKey;
-        _originalAssetId = settings.CanvasAppearance?.Background?.Image?.AssetId;
+        _originalAssetIds = CanvasAppearanceValidator.GetReferencedAssetIds(
+                settings.CanvasAppearance,
+                settings.CanvasAppearanceCustomPresets)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (initialPage == SettingsPage.CanvasAppearance)
+            SettingsTabs.SelectedItem = CanvasAppearanceTab;
+
+        foreach (var option in _viewModel.CanvasAppearance.CustomPresets)
+        {
+            if (option.Appearance.Background.Type == "image")
+                option.PreviewImageSource = LoadImageSource(option.Appearance.Background.Image.AssetId);
+        }
         SyncPreviewImageFromDraft();
         _initialized = true;
         Closed += OnClosed;
@@ -66,7 +79,7 @@ public partial class SettingsWindow : Window
                 _assetStore.DeleteAsset(asset.AssetId);
                 return;
             }
-            _importedAssets.Add(asset.AssetId);
+            _stagedAssets.Add(asset.AssetId);
             var appearance = _viewModel.CanvasAppearance;
             appearance.SetImage(asset.AssetId);
             appearance.SetPreviewImage(LoadImageSource(asset.AssetId), Path.GetFileName(dialog.FileName));
@@ -87,6 +100,20 @@ public partial class SettingsWindow : Window
         _viewModel.CanvasAppearance.SetPreviewImage(null);
     }
 
+    private void SaveCustomPresetClick(object sender, RoutedEventArgs e)
+    {
+        var option = _viewModel.CanvasAppearance.SaveCurrentAsCustomPreset();
+        if (option is null) return;
+        if (option.Appearance.Background.Type == "image")
+            option.PreviewImageSource = LoadImageSource(option.Appearance.Background.Image.AssetId);
+    }
+
+    private void DeleteCustomPresetClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: CanvasAppearancePresetOption option })
+            _viewModel.CanvasAppearance.RemoveCustomPreset(option.Id);
+    }
+
     private void ResetDefaultClick(object sender, RoutedEventArgs e)
     {
         _viewModel.CanvasAppearance.ResetDefault();
@@ -99,6 +126,7 @@ public partial class SettingsWindow : Window
         if (_targetSettings.StepCategoryLayout is not ("vertical" or "horizontal"))
             _targetSettings.StepCategoryLayout = "vertical";
         _targetSettings.CanvasAppearance = _viewModel.CanvasAppearance.Commit();
+        _targetSettings.CanvasAppearanceCustomPresets = _viewModel.CanvasAppearance.CommitCustomPresets();
         _saved = true;
         DialogResult = true;
     }
@@ -150,9 +178,9 @@ public partial class SettingsWindow : Window
     {
         _closed = true;
         if (_saved) return;
-        foreach (var assetId in _importedAssets)
+        foreach (var assetId in _stagedAssets)
         {
-            if (!string.Equals(assetId, _originalAssetId, StringComparison.OrdinalIgnoreCase))
+            if (!_originalAssetIds.Contains(assetId))
                 _assetStore.DeleteAsset(assetId);
         }
     }

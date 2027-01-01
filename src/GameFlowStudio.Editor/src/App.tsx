@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   ReactFlow, ReactFlowProvider, useReactFlow, useViewport,
   type Connection, type Edge, type NodeMouseHandler, type OnSelectionChangeParams,
 } from '@xyflow/react'
 import { CanvasBackground } from './components/CanvasBackground'
+import { CanvasAppearanceMenu } from './components/CanvasAppearanceMenu'
 import { EditorErrorBoundary } from './components/EditorErrorBoundary'
 import { CanvasGridLayer } from './components/CanvasGridLayer'
-import { isDarkCanvasBackground } from './appearance/validation'
 import {
   useEditorBridge,
   type EditorCanvasAction,
@@ -40,7 +40,18 @@ function EditorCanvas() {
   const { nodes, edges, selectNodes, selectAllNodes, invertNodeSelection, groupNodes, toggleGroup, ungroup, deleteNodes, deleteEdges, arrangeNodes } = document
   const flow = useReactFlow<GameFlowNode, Edge>()
   const { zoom } = useViewport()
-  const { appearance, imageUrl, updateAppearance } = useCanvasAppearance()
+  const {
+    appearance,
+    imageUrl,
+    updateAppearance,
+    presets,
+    customPresets,
+    imageUrls,
+    activePresetId,
+    gridVisible,
+    darkBackground,
+    complexBackground,
+  } = useCanvasAppearance()
   const nodeTypes = useMemo(() => ({ gameNode: GameNodeView, groupNode: GroupNodeView }), [])
   const renderEdges = useMemo(() => edges.map(edge => ({ ...edge, style: { ...edge.style, strokeWidth: 2 } })), [edges])
   const { copyNodes, pasteNodes, hasCopiedNodes } = useNodeClipboard(document.nodes, document.setNodes, document.readOnly, document.markChanged)
@@ -48,6 +59,14 @@ function EditorCanvas() {
   const actionNodeCount = useMemo(() => nodes.filter(node => !node.data.group).length, [nodes])
   const [selectionBox, setSelectionBox] = useState<SelectionBox | null>(null)
   const rightSelection = useRef<RightSelectionState | null>(null)
+  const canvasAppearanceClass = [
+    darkBackground ? 'canvas-appearance-dark' : '',
+    complexBackground ? 'canvas-appearance-complex' : '',
+  ].filter(Boolean).join(' ') || undefined
+  const canvasSurfaceStyle = {
+    '--canvas-bg': appearance.background.color,
+    '--canvas-grid': appearance.grid.color,
+  } as CSSProperties
 
   const requestContextMenu = useCallback((
     target: EditorContextMenuTarget,
@@ -277,7 +296,8 @@ function EditorCanvas() {
     {document.nodes.length === 0 && <div className="empty-hint"><div><strong>暂无节点</strong><br />从顶部工具栏添加操作卡片</div></div>}
     <ReactFlow
       nodes={document.nodes} edges={renderEdges} nodeTypes={nodeTypes}
-      className={isDarkCanvasBackground(appearance) ? 'canvas-appearance-dark' : undefined}
+      className={canvasAppearanceClass}
+      style={canvasSurfaceStyle}
       onNodesChange={document.onNodesChange} onEdgesChange={document.onEdgesChange}
       onConnect={document.onConnect} isValidConnection={isValidConnection} onSelectionChange={onSelectionChange}
       onNodeContextMenu={onNodeContextMenu} onEdgeContextMenu={onEdgeContextMenu} onPaneContextMenu={onPaneContextMenu}
@@ -298,6 +318,14 @@ function EditorCanvas() {
       <button type="button" onClick={() => executeCanvasAction('zoomIn')} title="放大画布" aria-label="放大画布">+</button>
       <span className="canvas-view-divider" aria-hidden="true" />
       <button type="button" className="canvas-view-fit" onClick={() => executeCanvasAction('fitView')} title="将全部流程适应到可视区域">适应画布</button>
+      <span className="canvas-view-divider" aria-hidden="true" />
+      <CanvasAppearanceMenu
+        presets={presets}
+        customPresets={customPresets}
+        imageUrls={imageUrls}
+        activePresetId={activePresetId}
+        gridVisible={gridVisible}
+      />
     </div>
     {selectionBox && <div className="right-selection-box" style={selectionBox} aria-hidden="true" />}
   </div>

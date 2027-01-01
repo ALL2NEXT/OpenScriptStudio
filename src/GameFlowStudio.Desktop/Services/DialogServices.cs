@@ -8,6 +8,12 @@ using Microsoft.Win32;
 
 namespace GameFlowStudio.Desktop.Services;
 
+public enum SettingsPage
+{
+    General,
+    CanvasAppearance
+}
+
 public interface IFileDialogService
 {
     string? OpenProject(string? initialDirectory = null);
@@ -16,7 +22,10 @@ public interface IFileDialogService
     bool ConfirmDiscardChanges();
     bool ConfirmDiscardRecording();
     void ShowError(string message);
-    bool EditSettings(AppSettings settings, Action<CanvasAppearance>? appearancePreview = null);
+    bool EditSettings(
+        AppSettings settings,
+        Action<CanvasAppearance>? appearancePreview = null,
+        SettingsPage initialPage = SettingsPage.General);
     void ShowHelp();
 }
 
@@ -38,11 +47,14 @@ public sealed class FileDialogService(ICanvasBackgroundAssetStore canvasBackgrou
     public bool ConfirmDiscardChanges() => MessageBox.Show("当前项目有未保存的更改，是否放弃？", "OpenScript Studio", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
     public bool ConfirmDiscardRecording() => MessageBox.Show("操作录制仍在进行，关闭软件会丢弃本次录制。是否继续关闭？", "OpenScript Studio", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
     public void ShowError(string message) => MessageBox.Show(message, "OpenScript Studio", MessageBoxButton.OK, MessageBoxImage.Error);
-    public bool EditSettings(AppSettings settings, Action<CanvasAppearance>? appearancePreview = null)
+    public bool EditSettings(
+        AppSettings settings,
+        Action<CanvasAppearance>? appearancePreview = null,
+        SettingsPage initialPage = SettingsPage.General)
     {
         var copy = settings.Clone();
         var originalAppearance = copy.CanvasAppearance.Clone();
-        if (new SettingsWindow(copy, canvasBackgroundAssets, appearancePreview) { Owner = Application.Current.MainWindow }.ShowDialog() != true)
+        if (new SettingsWindow(copy, canvasBackgroundAssets, appearancePreview, initialPage) { Owner = Application.Current.MainWindow }.ShowDialog() != true)
         {
             appearancePreview?.Invoke(originalAppearance);
             return false;
@@ -52,7 +64,12 @@ public sealed class FileDialogService(ICanvasBackgroundAssetStore canvasBackgrou
         if (copy.CanvasAppearance.Background.Type != "image")
             copy.CanvasAppearance.Background.Image.AssetId = string.Empty;
         settings.CanvasAppearance = copy.CanvasAppearance.Clone();
-        canvasBackgroundAssets.DeleteUnused([CanvasAppearanceBridge.GetActiveAssetId(settings.CanvasAppearance)]);
+        settings.CanvasAppearanceCustomPresets = CanvasAppearanceValidator.NormalizeCustomPresets(
+            copy.CanvasAppearanceCustomPresets);
+        canvasBackgroundAssets.DeleteUnused(
+            CanvasAppearanceBridge.GetReferencedAssetIds(
+                settings.CanvasAppearance,
+                settings.CanvasAppearanceCustomPresets));
         appearancePreview?.Invoke(settings.CanvasAppearance);
         return true;
     }

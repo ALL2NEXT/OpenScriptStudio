@@ -416,7 +416,10 @@ public sealed class MainViewModel : ObservableObject
     {
         Settings = await _settingsStorage.LoadAsync(CancellationToken.None);
         Settings.CanvasAppearance = CanvasAppearanceBridge.PrepareForEditor(Settings.CanvasAppearance, _canvasBackgroundAssets);
-        _canvasBackgroundAssets.DeleteUnused([CanvasAppearanceBridge.GetActiveAssetId(Settings.CanvasAppearance)]);
+        _canvasBackgroundAssets.DeleteUnused(
+            CanvasAppearanceBridge.GetReferencedAssetIds(
+                Settings.CanvasAppearance,
+                Settings.CanvasAppearanceCustomPresets));
         ApplyPaneLayout();
         ApplyStepLayout();
         ProjectName = _project.Project.Name;
@@ -481,6 +484,20 @@ public sealed class MainViewModel : ObservableObject
                   case "canvas_stats_changed":
                       ReadCanvasStats(message.Payload);
                       break;
+                  case "canvas_preset_apply":
+                      if (TryReadString(message.Payload, "presetId", out var presetId))
+                          await ApplyCanvasPresetAsync(presetId);
+                      break;
+                  case "canvas_grid_visibility":
+                      if (TryReadBoolean(message.Payload, "visible", out var visible))
+                          await SetCanvasGridVisibilityAsync(visible);
+                      break;
+                  case "canvas_reset_appearance":
+                      await ApplyCanvasPresetAsync(CanvasAppearanceDefaults.DefaultPresetId);
+                      break;
+                  case "open_canvas_appearance_settings":
+                      await EditSettingsAsync(SettingsPage.CanvasAppearance);
+                      break;
               }
         }
         catch (Exception ex) { _logger.LogError(ex, "处理编辑器消息失败"); }
@@ -493,6 +510,26 @@ public sealed class MainViewModel : ObservableObject
             && nodeCount.ValueKind == JsonValueKind.Number
             && nodeCount.TryGetInt32(out var nodeCountValue))
             CanvasNodeCount = nodeCountValue;
+    }
+
+    private static bool TryReadString(JsonElement payload, string propertyName, out string value)
+    {
+        value = string.Empty;
+        if (payload.ValueKind != JsonValueKind.Object
+            || !payload.TryGetProperty(propertyName, out var property)
+            || property.ValueKind != JsonValueKind.String) return false;
+        value = property.GetString()?.Trim() ?? string.Empty;
+        return value.Length > 0;
+    }
+
+    private static bool TryReadBoolean(JsonElement payload, string propertyName, out bool value)
+    {
+        value = false;
+        if (payload.ValueKind != JsonValueKind.Object
+            || !payload.TryGetProperty(propertyName, out var property)
+            || property.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
+        value = property.GetBoolean();
+        return true;
     }
 
     private void ReadSelection(JsonElement payload)
@@ -1202,10 +1239,10 @@ public sealed class MainViewModel : ObservableObject
             throw new InvalidOperationException(response.Error ?? "编辑器未确认工作流导入。");
     }
 
-    private async Task EditSettingsAsync()
+    private async Task EditSettingsAsync(SettingsPage initialPage = SettingsPage.General)
     {
         CapturePaneLayout();
-        if (!_dialogs.EditSettings(Settings, PreviewCanvasAppearance)) return;
+        if (!_dialogs.EditSettings(Settings, PreviewCanvasAppearance, initialPage)) return;
         ApplyPaneVisibility();
         ApplyStepLayout();
         await _settingsStorage.SaveAsync(Settings, CancellationToken.None);
@@ -1218,7 +1255,38 @@ public sealed class MainViewModel : ObservableObject
     private Task SyncCanvasAppearanceAsync(CanvasAppearance appearance) =>
         _editor.SendAsync(
             "update_canvas_appearance",
-            CanvasAppearanceBridge.CreatePayload(appearance, _canvasBackgroundAssets));
+            CanvasAppearanceBridge.CreatePayload(
+                appearance,
+                Settings.CanvasAppearanceCustomPresets,
+                _canvasBackgroundAssets));
+
+    private async Task ApplyCanvasPresetAsync(string presetId)
+    {
+        var customPresets = CanvasAppearanceValidator.NormalizeCustomPresets(Settings.CanvasAppearanceCustomPresets);
+        var preset = CanvasAppearancePresets.Find(presetId)
+            ?? customPresets.FirstOrDefault(candidate =>
+                string.Equals(candidate.Id, presetId, StringComparison.Ordinal));
+        if (preset is null) return;
+
+        Settings.CanvasAppearance = CanvasAppearanceBridge.PrepareForEditor(preset.Appearance, _canvasBackgroundAssets);
+        await PersistCanvasAppearanceChangeAsync();
+    }
+
+    private async Task SetCanvasGridVisibilityAsync(bool visible)
+    {
+        Settings.CanvasAppearance = CanvasAppearanceValidator.SetGridVisible(Settings.CanvasAppearance, visible);
+        await PersistCanvasAppearanceChangeAsync();
+    }
+
+    private async Task PersistCanvasAppearanceChangeAsync()
+    {
+        await _settingsStorage.SaveAsync(Settings, CancellationToken.None);
+        _canvasBackgroundAssets.DeleteUnused(
+            CanvasAppearanceBridge.GetReferencedAssetIds(
+                Settings.CanvasAppearance,
+                Settings.CanvasAppearanceCustomPresets));
+        await SyncCanvasAppearanceAsync(Settings.CanvasAppearance);
+    }
 
     private AutomationScript ActiveScript =>
         _project.Scripts.First(script => script.Id == _activeScriptId);

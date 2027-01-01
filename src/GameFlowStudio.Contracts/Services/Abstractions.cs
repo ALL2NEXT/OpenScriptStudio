@@ -227,6 +227,7 @@ public sealed class AppSettings
     /// <summary>录制时是否将连续的可输入键盘字符合并为一个文本输入卡片。</summary>
     public bool MergeContinuousKeyboardInput { get; set; } = true;
     public CanvasAppearance CanvasAppearance { get; set; } = CanvasAppearanceDefaults.Create();
+    public List<CanvasAppearancePreset> CanvasAppearanceCustomPresets { get; set; } = [];
 
     public AppSettings Clone() => new()
     {
@@ -247,6 +248,16 @@ public sealed class AppSettings
         GeminiApiKey = GeminiApiKey,
         RecordWaitTimeDuringRecording = RecordWaitTimeDuringRecording,
         MergeContinuousKeyboardInput = MergeContinuousKeyboardInput,
-        CanvasAppearance = CanvasAppearance.Clone()
+        CanvasAppearance = CanvasAppearance.Clone(),
+        CanvasAppearanceCustomPresets = CanvasAppearanceCustomPresets
+            .Select(preset => new CanvasAppearancePreset
+            {
+                Id = preset.Id,
+                Name = preset.Name,
+                Description = preset.Description,
+                IsBuiltIn = preset.IsBuiltIn,
+                Appearance = preset.Appearance.Clone()
+            })
+            .ToList()
     };
 }

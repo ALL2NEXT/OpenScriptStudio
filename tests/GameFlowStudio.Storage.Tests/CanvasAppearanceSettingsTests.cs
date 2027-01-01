@@ -30,10 +30,48 @@ public sealed class CanvasAppearanceSettingsTests : IDisposable
         Assert.Equal("solid", loaded.CanvasAppearance.Background.Type);
         Assert.Equal("#FFFFFF", loaded.CanvasAppearance.Background.Color);
         Assert.Equal("dots", loaded.CanvasAppearance.Grid.Type);
+        Assert.Equal("dots", loaded.CanvasAppearance.Grid.LastType);
         Assert.Equal("#CFD9E3", loaded.CanvasAppearance.Grid.Color);
         Assert.Equal(22, loaded.CanvasAppearance.Grid.Gap);
         Assert.Equal(0.55, loaded.CanvasAppearance.Grid.Opacity);
         Assert.False(loaded.CanvasAppearance.Grid.Adaptive);
+        Assert.Empty(loaded.CanvasAppearanceCustomPresets);
+    }
+
+    [Fact]
+    public void BuiltInPresetsMatchSharedCrossEndContract()
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(
+            Path.Combine(AppContext.BaseDirectory, "canvas-appearance-contract.json")));
+        var root = document.RootElement;
+        var rules = root.GetProperty("rules");
+        var defaults = root.GetProperty("defaults");
+
+        Assert.Equal(CanvasAppearanceDefaults.MajorGridMultiplier, rules.GetProperty("majorGridMultiplier").GetInt32());
+        Assert.Equal(CanvasAppearanceDefaults.MinimumGridScreenGap, rules.GetProperty("minimumGridScreenGap").GetDouble());
+        Assert.Equal(CanvasAppearanceDefaults.DarkBackgroundLuminanceThreshold, rules.GetProperty("darkBackgroundLuminanceThreshold").GetDouble());
+        Assert.Equal(CanvasAppearanceDefaults.MaximumCustomPresets, rules.GetProperty("maximumCustomPresets").GetInt32());
+        Assert.Equal(CanvasAppearanceDefaults.MaximumPresetNameLength, rules.GetProperty("maximumPresetNameLength").GetInt32());
+        Assert.Equal(CanvasAppearanceDefaults.BackgroundColor, defaults.GetProperty("background").GetProperty("color").GetString());
+        Assert.Equal(CanvasAppearanceDefaults.GridLastType, defaults.GetProperty("grid").GetProperty("lastType").GetString());
+
+        var expectedPresets = root.GetProperty("presets").EnumerateArray().ToArray();
+        Assert.Equal(expectedPresets.Length, CanvasAppearancePresets.All.Count);
+        for (var index = 0; index < expectedPresets.Length; index++)
+        {
+            var expected = expectedPresets[index];
+            var actual = CanvasAppearancePresets.All[index];
+            Assert.Equal(expected.GetProperty("id").GetString(), actual.Id);
+            Assert.Equal(expected.GetProperty("name").GetString(), actual.Name);
+            Assert.Equal(expected.GetProperty("backgroundColor").GetString(), actual.Appearance.Background.Color);
+            Assert.Equal(expected.GetProperty("gridType").GetString(), actual.Appearance.Grid.Type);
+            Assert.Equal(expected.GetProperty("gridColor").GetString(), actual.Appearance.Grid.Color);
+            Assert.Equal(expected.GetProperty("gridOpacity").GetDouble(), actual.Appearance.Grid.Opacity);
+            Assert.Equal(expected.GetProperty("gridGap").GetDouble(), actual.Appearance.Grid.Gap);
+            Assert.Equal(expected.GetProperty("adaptive").GetBoolean(), actual.Appearance.Grid.Adaptive);
+            Assert.Equal(actual.Appearance.Grid.Type, actual.Appearance.Grid.LastType);
+        }
+        Assert.DoesNotContain(CanvasAppearancePresets.All, preset => preset.Id is "default" or "minimal-solid");
     }
 
     [Fact]
@@ -73,6 +111,82 @@ public sealed class CanvasAppearanceSettingsTests : IDisposable
         Assert.Equal("majorMinor", loaded.CanvasAppearance.Grid.Type);
         Assert.Equal(36, loaded.CanvasAppearance.Grid.Gap);
         Assert.True(loaded.CanvasAppearance.Grid.Adaptive);
+    }
+
+    [Fact]
+    public async Task CustomPresetsRoundTripWithoutBeingOverwrittenByBuiltInPresetChanges()
+    {
+        Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "settings.json");
+        var storage = new SettingsStorageService(path);
+        var settings = new AppSettings
+        {
+            CanvasAppearanceCustomPresets =
+            [
+                new()
+                {
+                    Id = "custom-team",
+                    Name = "  团队画布  ",
+                    Appearance = new()
+                    {
+                        Background = new() { Type = "gradient", Color = "#123456" },
+                        Grid = new() { Type = "lines", Color = "#AABBCC", Opacity = 0.6, Gap = 32, Adaptive = true }
+                    }
+                },
+                new()
+                {
+                    Id = "classic",
+                    Name = "与内置冲突",
+                    Appearance = CanvasAppearanceDefaults.Create()
+                }
+            ]
+        };
+
+        await storage.SaveAsync(settings, CancellationToken.None);
+        var loaded = await storage.LoadAsync(CancellationToken.None);
+
+        var preset = Assert.Single(loaded.CanvasAppearanceCustomPresets);
+        Assert.Equal("custom-team", preset.Id);
+        Assert.Equal("团队画布", preset.Name);
+        Assert.Equal("gradient", preset.Appearance.Background.Type);
+        Assert.Equal("lines", preset.Appearance.Grid.Type);
+        Assert.Equal("lines", preset.Appearance.Grid.LastType);
+        Assert.Equal(32, preset.Appearance.Grid.Gap);
+    }
+
+    [Fact]
+    public void GridVisibilityPreservesLastVisibleTypeAndCustomAssetReferences()
+    {
+        var appearance = CanvasAppearanceDefaults.Create();
+        appearance.Grid.Type = "majorMinor";
+
+        var hidden = CanvasAppearanceValidator.SetGridVisible(appearance, false);
+        Assert.Equal("none", hidden.Grid.Type);
+        Assert.Equal("majorMinor", hidden.Grid.LastType);
+        Assert.Equal("majorMinor", CanvasAppearanceValidator.SetGridVisible(hidden, true).Grid.Type);
+
+        var current = CanvasAppearanceDefaults.Create();
+        current.Background.Type = "image";
+        current.Background.Image.AssetId = "canvas-11111111111111111111111111111111.png";
+        var custom = new CanvasAppearancePreset
+        {
+            Id = "custom-image",
+            Name = "图片",
+            Appearance = new()
+            {
+                Background = new()
+                {
+                    Type = "image",
+                    Image = new() { AssetId = "canvas-22222222222222222222222222222222.png" }
+                },
+                Grid = new()
+            }
+        };
+        var ids = CanvasAppearanceValidator.GetReferencedAssetIds(current, [custom]);
+
+        Assert.Contains(current.Background.Image.AssetId, ids);
+        Assert.Contains(custom.Appearance.Background.Image.AssetId, ids);
+        Assert.Equal(2, ids.Count);
     }
 
     [Fact]
@@ -192,6 +306,12 @@ public sealed class CanvasAppearanceSettingsTests : IDisposable
         Assert.Contains(first.AssetId, removed);
         Assert.False(store.Exists(first.AssetId));
         Assert.True(store.Exists(second.AssetId));
+
+        var userFile = Path.Combine(store.DirectoryPath, "canvas-user-notes.txt");
+        await File.WriteAllTextAsync(userFile, "keep");
+        var secondCleanup = store.DeleteUnused([second.AssetId]);
+        Assert.DoesNotContain("canvas-user-notes.txt", secondCleanup);
+        Assert.True(File.Exists(userFile));
     }
 
     public void Dispose()

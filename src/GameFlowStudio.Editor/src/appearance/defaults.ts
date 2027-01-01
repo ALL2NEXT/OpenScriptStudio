@@ -17,6 +17,7 @@ export const DEFAULT_CANVAS_APPEARANCE: Readonly<CanvasAppearance> = {
   },
   grid: {
     type: 'dots',
+    lastType: 'dots',
     color: '#CFD9E3',
     opacity: 0.55,
     gap: 22,

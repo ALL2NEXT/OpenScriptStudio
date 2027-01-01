@@ -1,17 +1,20 @@
-import { DEFAULT_CANVAS_APPEARANCE, cloneCanvasAppearance } from './defaults.ts'
+import { DEFAULT_CANVAS_APPEARANCE, cloneCanvasAppearance, createDefaultCanvasAppearance } from './defaults.ts'
 import type {
   CanvasAppearance,
-  CanvasAppearancePayload,
+  CanvasAppearancePreset,
+  CanvasAppearanceState,
   CanvasBackgroundType,
   CanvasGridType,
   CanvasImageFit,
 } from './types.ts'
 
 export const CANVAS_ASSET_ORIGIN = 'https://canvas-assets.gameflow'
+export const DARK_BACKGROUND_LUMINANCE_THRESHOLD = 0.32
 
 const BACKGROUND_TYPES = new Set<CanvasBackgroundType>(['solid', 'gradient', 'image'])
 const IMAGE_FITS = new Set<CanvasImageFit>(['cover', 'contain', 'tile', 'center'])
 const GRID_TYPES = new Set<CanvasGridType>(['none', 'dots', 'lines', 'cross', 'majorMinor'])
+const VISIBLE_GRID_TYPES = new Set<Exclude<CanvasGridType, 'none'>>(['dots', 'lines', 'cross', 'majorMinor'])
 
 export function normalizeCanvasAppearance(input: unknown): CanvasAppearance {
   const defaults = cloneCanvasAppearance(DEFAULT_CANVAS_APPEARANCE)
@@ -26,6 +29,13 @@ export function normalizeCanvasAppearance(input: unknown): CanvasAppearance {
   const backgroundType = normalizeChoice(background?.type, BACKGROUND_TYPES, defaults.background.type)
   const assetId = normalizeAssetId(image?.assetId)
   const backgroundColor = normalizeColor(background?.color, defaults.background.color)
+  const gridType = normalizeChoice(grid?.type, GRID_TYPES, defaults.grid.type)
+  const storedLastType = normalizeChoice(
+    grid?.lastType,
+    VISIBLE_GRID_TYPES,
+    defaults.grid.lastType,
+  )
+  const lastType = gridType === 'none' ? storedLastType : gridType
 
   return {
     background: {
@@ -43,7 +53,8 @@ export function normalizeCanvasAppearance(input: unknown): CanvasAppearance {
       },
     },
     grid: {
-      type: normalizeChoice(grid?.type, GRID_TYPES, defaults.grid.type),
+      type: gridType,
+      lastType,
       color: normalizeColor(grid?.color, defaults.grid.color),
       opacity: clampNumber(grid?.opacity, 0, 1, defaults.grid.opacity),
       gap: clampNumber(grid?.gap, 8, 160, defaults.grid.gap),
@@ -52,16 +63,47 @@ export function normalizeCanvasAppearance(input: unknown): CanvasAppearance {
   }
 }
 
-export function normalizeCanvasAppearancePayload(input: unknown): {
-  appearance: CanvasAppearance
-  imageUrl: string | null
-} {
+export function normalizeCanvasAppearancePayload(input: unknown): CanvasAppearanceState {
   const appearance = normalizeCanvasAppearance(input)
   const root = readRecord(input)
   const imageUrl = appearance.background.type === 'image'
     ? normalizeCanvasImageUrl(root?.imageUrl, appearance.background.image.assetId)
     : null
-  return { appearance, imageUrl }
+  const presets = normalizePresets(root?.presets, false)
+  const customPresets = normalizePresets(root?.customPresets, true)
+  const imageUrls = normalizeImageUrlMap(root?.imageUrls)
+  const activePresetId = normalizeActivePresetId(root?.activePresetId, presets, customPresets)
+
+  return {
+    appearance,
+    imageUrl,
+    presets,
+    customPresets,
+    imageUrls,
+    activePresetId,
+    gridVisible: appearance.grid.type !== 'none',
+    darkBackground: typeof root?.darkBackground === 'boolean'
+      ? root.darkBackground
+      : isDarkCanvasBackground(appearance),
+    complexBackground: typeof root?.complexBackground === 'boolean'
+      ? root.complexBackground
+      : appearance.background.type !== 'solid',
+  }
+}
+
+export function createInitialCanvasAppearanceState(): CanvasAppearanceState {
+  const appearance = createDefaultCanvasAppearance()
+  return {
+    appearance,
+    imageUrl: null,
+    presets: [],
+    customPresets: [],
+    imageUrls: {},
+    activePresetId: null,
+    gridVisible: appearance.grid.type !== 'none',
+    darkBackground: false,
+    complexBackground: false,
+  }
 }
 
 export function normalizeCanvasImageUrl(value: unknown, assetId: string): string | null {
@@ -88,10 +130,10 @@ export function isDarkCanvasBackground(appearance: CanvasAppearance): boolean {
       (start[0] + end[0]) / 2,
       (start[1] + end[1]) / 2,
       (start[2] + end[2]) / 2,
-    ) < 0.32
+    ) < DARK_BACKGROUND_LUMINANCE_THRESHOLD
   }
   const rgb = parseHexRgb(background.color)
-  return rgb ? relativeLuminance(rgb[0], rgb[1], rgb[2]) < 0.32 : false
+  return rgb ? relativeLuminance(rgb[0], rgb[1], rgb[2]) < DARK_BACKGROUND_LUMINANCE_THRESHOLD : false
 }
 
 export function normalizeColor(value: unknown, fallback: string): string {
@@ -107,6 +149,54 @@ export function isValidAssetId(value: unknown): value is string {
     && value.length <= 96
     && /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(value)
     && !value.includes('..')
+}
+
+function normalizePresets(value: unknown, custom: boolean): CanvasAppearancePreset[] {
+  if (!Array.isArray(value)) return []
+  const result: CanvasAppearancePreset[] = []
+  const ids = new Set<string>()
+  for (const item of value) {
+    if (result.length >= 32) break
+    const record = readRecord(item)
+    if (!record || typeof record.id !== 'string') continue
+    const id = record.id.trim()
+    if (!id || ids.has(id) || (custom && !isValidCustomPresetId(id))) continue
+    const name = typeof record.name === 'string' && record.name.trim()
+      ? record.name.trim().slice(0, 40)
+      : '未命名预设'
+    ids.add(id)
+    result.push({
+      id,
+      name,
+      description: typeof record.description === 'string' ? record.description : '',
+      appearance: normalizeCanvasAppearance(record.appearance),
+    })
+  }
+  return result
+}
+
+function normalizeImageUrlMap(value: unknown): Record<string, string> {
+  const record = readRecord(value)
+  if (!record) return {}
+  const result: Record<string, string> = {}
+  for (const [assetId, url] of Object.entries(record)) {
+    const normalized = normalizeCanvasImageUrl(url, assetId)
+    if (normalized) result[assetId] = normalized
+  }
+  return result
+}
+
+function normalizeActivePresetId(
+  value: unknown,
+  presets: CanvasAppearancePreset[],
+  customPresets: CanvasAppearancePreset[],
+): string | null {
+  if (typeof value !== 'string') return null
+  return [...presets, ...customPresets].some(preset => preset.id === value) ? value : null
+}
+
+function isValidCustomPresetId(value: string): boolean {
+  return /^custom-[a-zA-Z0-9-]{1,65}$/.test(value)
 }
 
 function normalizeAssetId(value: unknown): string {
@@ -152,14 +242,4 @@ function readRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? value as Record<string, unknown>
     : null
-}
-
-export function toCanvasAppearancePayload(
-  appearance: CanvasAppearance,
-  imageUrl: string | null,
-): CanvasAppearancePayload {
-  return {
-    ...cloneCanvasAppearance(appearance),
-    imageUrl,
-  }
 }

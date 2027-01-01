@@ -11,12 +11,17 @@ public sealed record CanvasAppearanceChoice(string Value, string Label);
 public sealed class CanvasAppearancePresetOption : ObservableObject
 {
     private bool _isSelected;
+    private string _name = string.Empty;
+    private ImageSource? _previewImageSource;
 
     public string Id { get; init; } = string.Empty;
-    public string Name { get; init; } = string.Empty;
+    public string Name { get => _name; set => Set(ref _name, value); }
     public string Description { get; init; } = string.Empty;
     public CanvasAppearance Appearance { get; init; } = CanvasAppearanceDefaults.Create();
+    public bool IsBuiltIn { get; init; }
+    public bool IsCustom => !IsBuiltIn;
     public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value); }
+    public ImageSource? PreviewImageSource { get => _previewImageSource; set => Set(ref _previewImageSource, value); }
 }
 
 public sealed class SettingsWindowViewModel
@@ -29,6 +34,7 @@ public sealed class SettingsWindowViewModel
         Settings = settings;
         CanvasAppearance = new(
             settings.CanvasAppearance,
+            settings.CanvasAppearanceCustomPresets,
             assetStore,
             appearancePreviewChanged);
     }
@@ -48,12 +54,16 @@ public sealed class CanvasAppearanceEditorViewModel : ObservableObject
     private string _gradientEndColorInput;
     private string _gridColorInput;
     private string _validationMessage = string.Empty;
+    private string _customPresetMessage = string.Empty;
+    private string _newPresetName = string.Empty;
     private string _imageDisplayName;
     private ImageSource? _previewImageSource;
+    private bool _isAdvancedExpanded;
     private bool _suppressUpdates;
 
     public CanvasAppearanceEditorViewModel(
         CanvasAppearance? initialAppearance,
+        IEnumerable<CanvasAppearancePreset>? initialCustomPresets,
         ICanvasBackgroundAssetStore assetStore,
         Action<CanvasAppearance>? appearancePreviewChanged)
     {
@@ -76,10 +86,10 @@ public sealed class CanvasAppearanceEditorViewModel : ObservableObject
         ];
         GridTypeOptions =
         [
-            new("none", "无网格"),
-            new("dots", "点阵网格"),
-            new("lines", "方格网格"),
-            new("cross", "十字网格"),
+            new("none", "无"),
+            new("dots", "点阵"),
+            new("lines", "方格"),
+            new("cross", "十字"),
             new("majorMinor", "主次网格")
         ];
         Presets = new(CanvasAppearancePresets.All.Select(preset => new CanvasAppearancePresetOption
@@ -87,8 +97,18 @@ public sealed class CanvasAppearanceEditorViewModel : ObservableObject
             Id = preset.Id,
             Name = preset.Name,
             Description = preset.Description,
-            Appearance = preset.Appearance.Clone()
+            Appearance = preset.Appearance.Clone(),
+            IsBuiltIn = true
         }));
+        CustomPresets = new(CanvasAppearanceValidator.NormalizeCustomPresets(initialCustomPresets)
+            .Select(preset => new CanvasAppearancePresetOption
+            {
+                Id = preset.Id,
+                Name = preset.Name,
+                Description = preset.Description,
+                Appearance = preset.Appearance.Clone(),
+                IsBuiltIn = false
+            }));
 
         _backgroundColorInput = _draft.Background.Color;
         _gradientStartColorInput = _draft.Background.Gradient.StartColor;
@@ -104,9 +124,13 @@ public sealed class CanvasAppearanceEditorViewModel : ObservableObject
     public IReadOnlyList<CanvasAppearanceChoice> ImageFitOptions { get; }
     public IReadOnlyList<CanvasAppearanceChoice> GridTypeOptions { get; }
     public ObservableCollection<CanvasAppearancePresetOption> Presets { get; }
+    public ObservableCollection<CanvasAppearancePresetOption> CustomPresets { get; }
 
     public CanvasAppearance Appearance => CanvasAppearanceValidator.Normalize(_draft);
     public string SelectedPresetId => _selectedPresetId;
+    public bool HasCustomPresets => CustomPresets.Count > 0;
+    public bool IsAdvancedExpanded { get => _isAdvancedExpanded; set => Set(ref _isAdvancedExpanded, value); }
+
     public string BackgroundType
     {
         get => _draft.Background.Type;
@@ -211,6 +235,7 @@ public sealed class CanvasAppearanceEditorViewModel : ObservableObject
         {
             if (!IsChoice(GridTypeOptions, value) || _draft.Grid.Type == value) return;
             _draft.Grid.Type = value;
+            if (value != "none") _draft.Grid.LastType = value;
             OnDraftChanged(clearPreset: true, nameof(GridType), nameof(IsGridVisible));
         }
     }
@@ -252,10 +277,26 @@ public sealed class CanvasAppearanceEditorViewModel : ObservableObject
 
     public string ValidationMessage => _validationMessage;
     public bool HasValidationError => _validationMessage.Length > 0;
+    public string CustomPresetMessage => _customPresetMessage;
+    public bool HasCustomPresetMessage => _customPresetMessage.Length > 0;
+    public string NewPresetName
+    {
+        get => _newPresetName;
+        set
+        {
+            if (!Set(ref _newPresetName, value ?? string.Empty)) return;
+            if (_customPresetMessage.Length > 0)
+            {
+                _customPresetMessage = string.Empty;
+                Raise(nameof(CustomPresetMessage));
+                Raise(nameof(HasCustomPresetMessage));
+            }
+        }
+    }
 
     public void ApplyPreset(string id)
     {
-        var preset = Presets.FirstOrDefault(option => option.Id == id);
+        var preset = FindPreset(id);
         if (preset is null) return;
         _suppressUpdates = true;
         try
@@ -272,7 +313,65 @@ public sealed class CanvasAppearanceEditorViewModel : ObservableObject
         NotifyAppearanceChanged();
     }
 
-    public void ResetDefault() => ApplyPreset("default");
+    public void ResetDefault() => ApplyPreset(CanvasAppearanceDefaults.DefaultPresetId);
+
+    public CanvasAppearancePresetOption? SaveCurrentAsCustomPreset()
+    {
+        if (string.IsNullOrWhiteSpace(NewPresetName))
+        {
+            SetCustomPresetMessage("请输入预设名称。");
+            return null;
+        }
+        if (CustomPresets.Count >= CanvasAppearanceDefaults.MaximumCustomPresets)
+        {
+            SetCustomPresetMessage($"最多保存 {CanvasAppearanceDefaults.MaximumCustomPresets} 个自定义预设。");
+            return null;
+        }
+
+        var option = new CanvasAppearancePresetOption
+        {
+            Id = $"{CanvasAppearanceValidator.CustomPresetPrefix}{Guid.NewGuid():N}",
+            Name = CanvasAppearanceValidator.NormalizePresetName(NewPresetName),
+            Description = "自定义预设",
+            Appearance = Appearance.Clone(),
+            IsBuiltIn = false
+        };
+        CustomPresets.Add(option);
+        _newPresetName = string.Empty;
+        SetCustomPresetMessage(string.Empty);
+        Raise(nameof(NewPresetName));
+        Raise(nameof(HasCustomPresets));
+        UpdatePresetSelection(option.Id);
+        return option;
+    }
+
+    public void RemoveCustomPreset(string id)
+    {
+        var option = CustomPresets.FirstOrDefault(candidate => candidate.Id == id);
+        if (option is null) return;
+        CustomPresets.Remove(option);
+        if (_selectedPresetId == id) ClearPresetSelection();
+        Raise(nameof(HasCustomPresets));
+    }
+
+    public List<CanvasAppearancePreset> CommitCustomPresets()
+    {
+        var presets = new List<CanvasAppearancePreset>();
+        foreach (var option in CustomPresets.Take(CanvasAppearanceDefaults.MaximumCustomPresets))
+        {
+            var name = CanvasAppearanceValidator.NormalizePresetName(option.Name);
+            if (!string.Equals(option.Name, name, StringComparison.Ordinal)) option.Name = name;
+            presets.Add(new()
+            {
+                Id = option.Id,
+                Name = name,
+                Description = "自定义预设",
+                IsBuiltIn = false,
+                Appearance = CanvasAppearanceValidator.Normalize(option.Appearance)
+            });
+        }
+        return CanvasAppearanceValidator.NormalizeCustomPresets(presets);
+    }
 
     public void SetImage(string assetId)
     {
@@ -342,6 +441,10 @@ public sealed class CanvasAppearanceEditorViewModel : ObservableObject
         return _draft.Clone();
     }
 
+    private CanvasAppearancePresetOption? FindPreset(string id) =>
+        Presets.FirstOrDefault(option => option.Id == id)
+        ?? CustomPresets.FirstOrDefault(option => option.Id == id);
+
     private void SetHexColorInput(
         ref string field,
         string value,
@@ -403,23 +506,30 @@ public sealed class CanvasAppearanceEditorViewModel : ObservableObject
 
     private void UpdatePresetSelection(string? id = null)
     {
-        var selectedId = id ?? Presets
-            .FirstOrDefault(option => AreEqual(option.Appearance, _draft))
+        var selectedId = id ?? Presets.Concat(CustomPresets)
+            .FirstOrDefault(option => CanvasAppearanceValidator.AreEquivalent(option.Appearance, _draft))
             ?.Id
             ?? string.Empty;
         _selectedPresetId = selectedId;
-        foreach (var option in Presets)
+        foreach (var option in Presets.Concat(CustomPresets))
             option.IsSelected = option.Id == selectedId;
         Raise(nameof(SelectedPresetId));
     }
 
     private void ClearPresetSelection()
     {
-        if (_selectedPresetId.Length == 0 && Presets.All(option => !option.IsSelected)) return;
+        if (_selectedPresetId.Length == 0 && Presets.Concat(CustomPresets).All(option => !option.IsSelected)) return;
         _selectedPresetId = string.Empty;
-        foreach (var option in Presets)
+        foreach (var option in Presets.Concat(CustomPresets))
             option.IsSelected = false;
         Raise(nameof(SelectedPresetId));
+    }
+
+    private void SetCustomPresetMessage(string message)
+    {
+        _customPresetMessage = message;
+        Raise(nameof(CustomPresetMessage));
+        Raise(nameof(HasCustomPresetMessage));
     }
 
     private void RaiseAllAppearanceProperties()
@@ -442,19 +552,4 @@ public sealed class CanvasAppearanceEditorViewModel : ObservableObject
 
     private static bool IsChoice(IEnumerable<CanvasAppearanceChoice> choices, string value) =>
         choices.Any(choice => string.Equals(choice.Value, value, StringComparison.Ordinal));
-
-    private static bool AreEqual(CanvasAppearance left, CanvasAppearance right) =>
-        left.Background.Type == right.Background.Type
-        && left.Background.Color == right.Background.Color
-        && left.Background.Gradient.StartColor == right.Background.Gradient.StartColor
-        && left.Background.Gradient.EndColor == right.Background.Gradient.EndColor
-        && Math.Abs(left.Background.Gradient.Angle - right.Background.Gradient.Angle) < 0.01
-        && left.Background.Image.AssetId == right.Background.Image.AssetId
-        && left.Background.Image.Fit == right.Background.Image.Fit
-        && Math.Abs(left.Background.Image.Opacity - right.Background.Image.Opacity) < 0.001
-        && left.Grid.Type == right.Grid.Type
-        && left.Grid.Color == right.Grid.Color
-        && Math.Abs(left.Grid.Opacity - right.Grid.Opacity) < 0.001
-        && Math.Abs(left.Grid.Gap - right.Grid.Gap) < 0.01
-        && left.Grid.Adaptive == right.Grid.Adaptive;
 }

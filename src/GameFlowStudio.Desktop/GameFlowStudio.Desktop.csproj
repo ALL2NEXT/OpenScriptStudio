@@ -30,11 +30,11 @@
              Link="EditorAssets\%(RecursiveDir)%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest"
-             Condition="Exists('..\GameFlowStudio.Editor\dist\index.html')" />
+             Condition="!Exists('EditorAssets\index.html') and Exists('..\GameFlowStudio.Editor\dist\index.html')" />
     <Content Include="EditorAssets\**\*"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest"
-             Condition="!Exists('..\GameFlowStudio.Editor\dist\index.html')" />
+             Condition="Exists('EditorAssets\index.html')" />
     <Content Include="..\..\samples\basic-example.gflow" Link="samples\basic-example.gflow" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using GameFlowStudio.Contracts.Appearance;
 
 namespace GameFlowStudio.Desktop.Controls;
@@ -59,7 +60,7 @@ public sealed class CanvasAppearancePreview : FrameworkElement
         drawingContext.DrawRectangle(CreateBackgroundBrush(appearance.Background), null, bounds);
         DrawImage(drawingContext, bounds, appearance.Background);
         DrawGrid(drawingContext, bounds, appearance.Grid);
-        if (ShowSampleFlow) DrawSampleFlow(drawingContext, bounds, appearance.Background);
+        if (ShowSampleFlow) DrawSampleFlow(drawingContext, bounds, appearance);
         drawingContext.Pop();
     }
 
@@ -80,8 +81,8 @@ public sealed class CanvasAppearancePreview : FrameworkElement
     private void DrawImage(DrawingContext drawingContext, Rect bounds, CanvasBackgroundSettings background)
     {
         if (background.Type != "image" || ImageSource is not { } source) return;
-        var sourceWidth = source.Width;
-        var sourceHeight = source.Height;
+        var sourceWidth = source is BitmapSource bitmap ? bitmap.PixelWidth : source.Width;
+        var sourceHeight = source is BitmapSource bitmapSource ? bitmapSource.PixelHeight : source.Height;
         if (sourceWidth <= 0 || sourceHeight <= 0) return;
 
         drawingContext.PushOpacity(Math.Clamp(background.Image.Opacity, 0, 1));
@@ -105,14 +106,12 @@ public sealed class CanvasAppearancePreview : FrameworkElement
                 break;
             case "tile":
             {
-                var tileWidth = Math.Clamp(sourceWidth, 4, bounds.Width);
-                var tileHeight = Math.Clamp(sourceHeight, 4, bounds.Height);
                 var brush = new ImageBrush(source)
                 {
                     TileMode = TileMode.Tile,
                     Stretch = Stretch.Uniform,
                     ViewportUnits = BrushMappingMode.Absolute,
-                    Viewport = new Rect(0, 0, tileWidth, tileHeight),
+                    Viewport = new Rect(0, 0, sourceWidth, sourceHeight),
                     AlignmentX = AlignmentX.Center,
                     AlignmentY = AlignmentY.Center
                 };
@@ -170,7 +169,11 @@ public sealed class CanvasAppearancePreview : FrameworkElement
         if (grid.Type == "majorMinor")
         {
             var majorPen = CreatePen(WithAlpha(color, grid.Opacity), 1.25);
-            DrawGridLines(drawingContext, bounds, effectiveGap * 5, majorPen);
+            DrawGridLines(
+                drawingContext,
+                bounds,
+                effectiveGap * CanvasAppearanceDefaults.MajorGridMultiplier,
+                majorPen);
         }
     }
 
@@ -182,10 +185,10 @@ public sealed class CanvasAppearancePreview : FrameworkElement
             drawingContext.DrawLine(pen, new Point(0, y), new Point(bounds.Width, y));
     }
 
-    private void DrawSampleFlow(DrawingContext drawingContext, Rect bounds, CanvasBackgroundSettings background)
+    private void DrawSampleFlow(DrawingContext drawingContext, Rect bounds, CanvasAppearance appearance)
     {
         if (bounds.Width < 220 || bounds.Height < 130) return;
-        var dark = GetLuminance(ParseColor(background.Color, Colors.White)) < 0.32;
+        var dark = CanvasAppearanceValidator.IsDarkBackground(appearance);
         var edgeColor = dark ? Color.FromRgb(0x91, 0xA8, 0xBD) : Color.FromRgb(0x68, 0x78, 0x87);
         var accent = dark ? Color.FromRgb(0x62, 0xB1, 0xFF) : Color.FromRgb(0x00, 0x78, 0xD4);
         var nodeWidth = Math.Min(138, bounds.Width * 0.34);
@@ -208,6 +211,11 @@ public sealed class CanvasAppearancePreview : FrameworkElement
                 false);
         }
         geometry.Freeze();
+        if (CanvasAppearanceValidator.IsComplexBackground(appearance))
+        {
+            var haloColor = dark ? Color.FromArgb(180, 0, 0, 0) : Color.FromArgb(200, 255, 255, 255);
+            drawingContext.DrawGeometry(null, CreatePen(haloColor, 4), geometry);
+        }
         var edgePen = CreatePen(edgeColor, 2);
         drawingContext.DrawGeometry(null, edgePen, geometry);
 
@@ -276,13 +284,4 @@ public sealed class CanvasAppearancePreview : FrameworkElement
         return pen;
     }
 
-    private static double GetLuminance(Color color)
-    {
-        static double Linear(byte channel)
-        {
-            var value = channel / 255d;
-            return value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
-        }
-        return 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
-    }
 }

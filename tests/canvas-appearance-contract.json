@@ -1,0 +1,95 @@
+{
+  "defaults": {
+    "background": {
+      "type": "solid",
+      "color": "#FFFFFF",
+      "gradient": {
+        "startColor": "#F7FAFC",
+        "endColor": "#DCE7F2",
+        "angle": 135
+      },
+      "image": {
+        "assetId": "",
+        "fit": "cover",
+        "opacity": 1
+      }
+    },
+    "grid": {
+      "type": "dots",
+      "lastType": "dots",
+      "color": "#CFD9E3",
+      "opacity": 0.55,
+      "gap": 22,
+      "adaptive": false
+    }
+  },
+  "rules": {
+    "majorGridMultiplier": 5,
+    "minimumGridScreenGap": 16,
+    "darkBackgroundLuminanceThreshold": 0.32,
+    "maximumCustomPresets": 32,
+    "maximumPresetNameLength": 40
+  },
+  "presets": [
+    {
+      "id": "classic",
+      "name": "经典",
+      "backgroundColor": "#FFFFFF",
+      "gridType": "dots",
+      "gridColor": "#CFD9E3",
+      "gridOpacity": 0.55,
+      "gridGap": 22,
+      "adaptive": false
+    },
+    {
+      "id": "light-gray",
+      "name": "浅灰",
+      "backgroundColor": "#F8F9FB",
+      "gridType": "dots",
+      "gridColor": "#B6BEC9",
+      "gridOpacity": 0.7,
+      "gridGap": 24,
+      "adaptive": true
+    },
+    {
+      "id": "engineering",
+      "name": "工程",
+      "backgroundColor": "#F5F6F8",
+      "gridType": "majorMinor",
+      "gridColor": "#CDD3DA",
+      "gridOpacity": 0.78,
+      "gridGap": 24,
+      "adaptive": true
+    },
+    {
+      "id": "blueprint",
+      "name": "蓝图",
+      "backgroundColor": "#192532",
+      "gridType": "majorMinor",
+      "gridColor": "#354A60",
+      "gridOpacity": 0.86,
+      "gridGap": 28,
+      "adaptive": true
+    },
+    {
+      "id": "night",
+      "name": "暗夜",
+      "backgroundColor": "#24262B",
+      "gridType": "dots",
+      "gridColor": "#51555F",
+      "gridOpacity": 0.78,
+      "gridGap": 24,
+      "adaptive": true
+    },
+    {
+      "id": "warm-paper",
+      "name": "暖纸",
+      "backgroundColor": "#EAE6DD",
+      "gridType": "dots",
+      "gridColor": "#C4BAA9",
+      "gridOpacity": 0.66,
+      "gridGap": 24,
+      "adaptive": true
+    }
+  ]
+}

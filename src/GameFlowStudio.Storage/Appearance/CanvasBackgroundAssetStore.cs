@@ -31,6 +31,9 @@ public sealed class CanvasBackgroundAssetStore : ICanvasBackgroundAssetStore
     private static readonly Regex OwnedAssetPattern = new(
         "^canvas-[0-9a-f]{32}\\.(png|jpg|webp)$",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static readonly Regex TemporaryAssetPattern = new(
+        "^\\.canvas-[0-9a-f]{32}\\.(png|jpg|webp)\\.[0-9a-f]{32}\\.tmp$",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     private readonly string _directoryPath;
     private readonly string _directoryPrefix;
@@ -149,7 +152,7 @@ public sealed class CanvasBackgroundAssetStore : ICanvasBackgroundAssetStore
         {
             var name = Path.GetFileName(file);
             if (referenced.Contains(name)) continue;
-            if (!OwnedAssetPattern.IsMatch(name) && !name.StartsWith("canvas-", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!OwnedAssetPattern.IsMatch(name) && !TemporaryAssetPattern.IsMatch(name)) continue;
             try
             {
                 File.Delete(file);

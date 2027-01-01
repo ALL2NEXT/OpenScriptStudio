@@ -101,6 +101,8 @@ public sealed class SettingsStorageService : ISettingsStorageService
         settings.DefaultProjectDirectory ??= defaults.DefaultProjectDirectory;
         settings.GeminiApiKey ??= defaults.GeminiApiKey;
         settings.CanvasAppearance = CanvasAppearanceValidator.Normalize(settings.CanvasAppearance);
+        settings.CanvasAppearanceCustomPresets = CanvasAppearanceValidator.NormalizeCustomPresets(
+            settings.CanvasAppearanceCustomPresets);
         return settings;
     }
 }
