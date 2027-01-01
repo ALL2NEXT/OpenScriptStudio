@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using GameFlowStudio.Desktop.Services;
 using GameFlowStudio.Desktop.ViewModels;
 
@@ -172,13 +173,28 @@ public partial class MainWindow : Window
         var item = new MenuItem
         {
             Header = header,
-            Tag = icon,
+            Icon = CreateMenuIcon(icon),
             Command = command,
             CommandParameter = parameter,
         };
         item.SetResourceReference(FrameworkElement.StyleProperty, "SubmenuActionMenuItemStyle");
         return item;
     }
+
+    private void ToolboxMenuItemLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { DataContext: ToolboxItem item } menuItem)
+            menuItem.Icon = CreateMenuIcon(item.Icon);
+    }
+
+    private static TextBlock CreateMenuIcon(string icon) => new()
+    {
+        Text = icon,
+        FontFamily = new FontFamily("Segoe MDL2 Assets"),
+        FontSize = 13,
+        Width = 14,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
 
     private void OnEditorMessage(object? sender, EditorMessage message)
     {

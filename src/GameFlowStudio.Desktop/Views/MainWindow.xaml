@@ -3,7 +3,6 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:converters="clr-namespace:GameFlowStudio.Desktop.Converters"
-        xmlns:controls="clr-namespace:GameFlowStudio.Desktop.Controls"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="OpenScript Studio - 开放脚本编辑与运行平台"
         Width="1400" Height="860" MinWidth="1200" MinHeight="650"
@@ -14,220 +13,33 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolVisibility"/>
         <converters:InverseBooleanToVisibilityConverter x:Key="InverseBoolVisibility"/>
-        <Style x:Key="TopToolbarButtonStyle" TargetType="Button">
-            <Setter Property="Height" Value="34"/>
-            <Setter Property="MinHeight" Value="0"/>
-            <Setter Property="Margin" Value="0,0,3,0"/>
-            <Setter Property="Padding" Value="7,0"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="BorderBrush" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="HorizontalContentAlignment" Value="Center"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="ButtonSurface"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
-                                SnapsToDevicePixels="True">
-                            <ContentPresenter Margin="{TemplateBinding Padding}"
-                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                              RecognizesAccessKey="True"
-                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ButtonSurface" Property="Background" Value="{DynamicResource TopBarHoverBrush}"/>
-                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="ButtonSurface" Property="Background" Value="{DynamicResource TopBarPressedBrush}"/>
-                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.88"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
-                            </Trigger>
-                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="True">
-                                <Setter TargetName="ButtonSurface" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}"/>
-                            </DataTrigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.44"/>
-                                <Setter Property="Cursor" Value="Arrow"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
 
-        <Style x:Key="TopToolbarRunButtonStyle" TargetType="Button">
-            <Setter Property="Height" Value="34"/>
-            <Setter Property="MinHeight" Value="0"/>
-            <Setter Property="Margin" Value="0,0,3,0"/>
-            <Setter Property="Padding" Value="7,0"/>
-            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="HorizontalContentAlignment" Value="Center"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="ButtonSurface"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
-                                SnapsToDevicePixels="True">
-                            <ContentPresenter Margin="{TemplateBinding Padding}"
-                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                              RecognizesAccessKey="True"
-                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ButtonSurface" Property="Background" Value="#DCEFFC"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="ButtonSurface" Property="Background" Value="#CDE7F9"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.44"/>
-                                <Setter Property="Cursor" Value="Arrow"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="TopToolbarDangerButtonStyle" TargetType="Button">
-            <Setter Property="Height" Value="34"/>
-            <Setter Property="MinHeight" Value="0"/>
-            <Setter Property="Margin" Value="0,0,3,0"/>
-            <Setter Property="Padding" Value="7,0"/>
-            <Setter Property="Background" Value="{DynamicResource DangerBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource DangerForegroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="HorizontalContentAlignment" Value="Center"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="ButtonSurface"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
-                                SnapsToDevicePixels="True">
-                            <ContentPresenter Margin="{TemplateBinding Padding}"
-                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                              RecognizesAccessKey="True"
-                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ButtonSurface" Property="Background" Value="#FAD9DA"/>
-                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="{DynamicResource DangerForegroundBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="ButtonSurface" Property="Background" Value="{DynamicResource DangerPressedBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.44"/>
-                                <Setter Property="Cursor" Value="Arrow"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="TopToolbarSeparatorStyle" TargetType="Border">
-            <Setter Property="Width" Value="1"/>
-            <Setter Property="Height" Value="20"/>
-            <Setter Property="Margin" Value="5,0"/>
+        <Style x:Key="MenuIconStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Width" Value="14"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Background" Value="{DynamicResource WorkspaceBorderBrush}"/>
         </Style>
-
-        <DataTemplate x:Key="MenuIconHeaderTemplate">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}"
-                           FontFamily="Segoe MDL2 Assets"
-                           FontSize="13"
-                           Width="14"
-                           VerticalAlignment="Center"/>
-                <TextBlock Text="{Binding}"
-                           Margin="5,0,0,0"
-                           VerticalAlignment="Center"/>
-            </StackPanel>
-        </DataTemplate>
 
         <Style x:Key="TopCategoryMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
             <Setter Property="Height" Value="34"/>
             <Setter Property="Padding" Value="4,0"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="FontWeight" Value="Normal"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="HeaderTemplate" Value="{StaticResource MenuIconHeaderTemplate}"/>
         </Style>
 
         <Style x:Key="SubmenuActionMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
             <Setter Property="Height" Value="26"/>
             <Setter Property="Padding" Value="8,0"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="Normal"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="HeaderTemplate" Value="{StaticResource MenuIconHeaderTemplate}"/>
         </Style>
 
         <Style x:Key="ToolboxMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+            <EventSetter Event="Loaded" Handler="ToolboxMenuItemLoaded"/>
             <Setter Property="AutomationProperties.Name" Value="{Binding Label}"/>
             <Setter Property="Command" Value="{Binding DataContext.AddNodeCommand, Source={x:Reference RootWindow}}"/>
             <Setter Property="CommandParameter" Value="{Binding}"/>
             <Setter Property="IsEnabled" Value="{Binding IsEnabled}"/>
             <Setter Property="ToolTip" Value="{Binding ToolTip}"/>
-            <Setter Property="HeaderTemplate">
-                <Setter.Value>
-                    <DataTemplate>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding Icon}"
-                                       FontFamily="Segoe MDL2 Assets"
-                                       FontSize="13"
-                                       Width="18"
-                                       VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding Label}"
-                                       Margin="6,0,0,0"
-                                       VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </DataTemplate>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="Header" Value="{Binding Label}"/>
         </Style>
-
     </Window.Resources>
 
     <Grid>
@@ -251,51 +63,75 @@
                               VerticalAlignment="Center"
                               AutomationProperties.Name="项目、脚本与添加操作">
                             <MenuItem Header="项目"
-                                      Tag="&#xE8B7;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}">
-                                <MenuItem Header="新建项目" Tag="&#xE710;" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding NewCommand}"/>
-                                <MenuItem Header="打开项目" Tag="&#xE8E5;" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding OpenCommand}"/>
-                                <MenuItem Header="保存项目" Tag="&#xE74E;" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding SaveCommand}"/>
-                                <MenuItem Header="另存为" Tag="&#xE792;" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding SaveAsCommand}"/>
+                                <MenuItem.Icon>
+                                    <TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE8B7;"/>
+                                </MenuItem.Icon>
+                                <MenuItem Header="新建项目" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding NewCommand}">
+                                    <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE710;"/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="打开项目" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding OpenCommand}">
+                                    <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE8E5;"/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="保存项目" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding SaveCommand}">
+                                    <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE74E;"/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="另存为" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding SaveAsCommand}">
+                                    <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE792;"/></MenuItem.Icon>
+                                </MenuItem>
                                 <Separator/>
-                                <MenuItem Header="复制项目" Tag="&#xE8C8;" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding CopyProjectCommand}"/>
-                                <MenuItem Header="粘贴项目" Tag="&#xE77F;" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding PasteProjectCommand}"/>
+                                <MenuItem Header="复制项目" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding CopyProjectCommand}">
+                                    <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE8C8;"/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="粘贴项目" Style="{StaticResource SubmenuActionMenuItemStyle}" Command="{Binding PasteProjectCommand}">
+                                    <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE77F;"/></MenuItem.Icon>
+                                </MenuItem>
                             </MenuItem>
                             <MenuItem x:Name="ScriptMenu"
                                       Header="脚本"
-                                      Tag="&#xE8FD;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      SubmenuOpened="ScriptMenuSubmenuOpened"/>
+                                      SubmenuOpened="ScriptMenuSubmenuOpened">
+                                <MenuItem.Icon>
+                                    <TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE8FD;"/>
+                                </MenuItem.Icon>
+                            </MenuItem>
                             <Separator/>
                             <MenuItem Header="添加操作"
-                                      Tag="&#xE710;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       AutomationProperties.Name="添加操作">
+                                <MenuItem.Icon>
+                                    <TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE710;"/>
+                                </MenuItem.Icon>
                                 <MenuItem Header="逻辑类"
-                                          Tag="&#xE8AB;"
                                           Style="{StaticResource SubmenuActionMenuItemStyle}"
                                           ItemsSource="{Binding ToolboxGroups[0].Items}"
-                                          ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
+                                          ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}">
+                                    <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE8AB;"/></MenuItem.Icon>
+                                </MenuItem>
                                 <MenuItem Header="基础类"
-                                          Tag="&#xE768;"
                                           Style="{StaticResource SubmenuActionMenuItemStyle}"
                                           ItemsSource="{Binding ToolboxGroups[1].Items}"
-                                          ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
+                                          ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}">
+                                    <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE768;"/></MenuItem.Icon>
+                                </MenuItem>
                                 <MenuItem Header="键盘"
-                                          Tag="&#xE765;"
                                           Style="{StaticResource SubmenuActionMenuItemStyle}"
                                           ItemsSource="{Binding ToolboxGroups[2].Items}"
-                                          ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
+                                          ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}">
+                                    <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE765;"/></MenuItem.Icon>
+                                </MenuItem>
                                 <MenuItem Header="鼠标操作"
-                                          Tag="&#xE962;"
                                           Style="{StaticResource SubmenuActionMenuItemStyle}"
                                           ItemsSource="{Binding ToolboxGroups[3].Items}"
-                                          ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
+                                          ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}">
+                                    <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE962;"/></MenuItem.Icon>
+                                </MenuItem>
                                 <MenuItem Header="窗口与程序"
-                                          Tag="&#xE8A9;"
                                           Style="{StaticResource SubmenuActionMenuItemStyle}"
                                           ItemsSource="{Binding ToolboxGroups[4].Items}"
-                                          ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}"/>
+                                          ItemContainerStyle="{StaticResource ToolboxMenuItemStyle}">
+                                    <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE8A9;"/></MenuItem.Icon>
+                                </MenuItem>
                             </MenuItem>
                         </Menu>
                     </StackPanel>
@@ -307,41 +143,52 @@
                               VerticalAlignment="Center"
                               AutomationProperties.Name="运行操作">
                             <MenuItem Header="编辑器运行"
-                                      Tag="&#xE768;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      Command="{Binding RunCommand}"/>
+                                      Command="{Binding RunCommand}">
+                                <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE768;"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem Header="独立运行"
-                                      Tag="&#xE768;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      Command="{Binding RuntimeLaunchCommand}"/>
+                                      Command="{Binding RuntimeLaunchCommand}">
+                                <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE768;"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem Header="暂停"
-                                      Tag="&#xE769;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      Command="{Binding PauseCommand}"/>
+                                      Command="{Binding PauseCommand}">
+                                <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE769;"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem Header="继续"
-                                      Tag="&#xE768;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      Command="{Binding ResumeCommand}"/>
+                                      Command="{Binding ResumeCommand}">
+                                <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE768;"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem Header="停止"
-                                      Tag="&#xE71A;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      Command="{Binding StopCommand}"/>
+                                      Command="{Binding StopCommand}">
+                                <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE71A;"/></MenuItem.Icon>
+                            </MenuItem>
                             <Separator/>
                             <MenuItem Header="录制"
-                                      Tag="&#xE7C8;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       MinWidth="76"
                                       Command="{Binding StartRecordingCommand}"
-                                      Visibility="{Binding IsRecording, Converter={StaticResource InverseBoolVisibility}}"/>
+                                      Visibility="{Binding IsRecording, Converter={StaticResource InverseBoolVisibility}}">
+                                <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE7C8;"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem Header="停止录制"
-                                      Tag="&#xE71A;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
                                       MinWidth="76"
                                       Command="{Binding StopRecordingCommand}"
-                                      Visibility="{Binding IsRecording, Converter={StaticResource BoolVisibility}}"/>
+                                      Visibility="{Binding IsRecording, Converter={StaticResource BoolVisibility}}">
+                                <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE71A;"/></MenuItem.Icon>
+                            </MenuItem>
                         </Menu>
 
-                        <Border Style="{StaticResource TopToolbarSeparatorStyle}"/>
+                        <Separator Width="20" Margin="5,0" VerticalAlignment="Center">
+                            <Separator.LayoutTransform>
+                                <RotateTransform Angle="90"/>
+                            </Separator.LayoutTransform>
+                        </Separator>
 
                         <Grid Width="74" Height="28" Margin="0,0,3,0">
                             <StackPanel Orientation="Horizontal"
@@ -352,11 +199,11 @@
                                          Margin="0,0,7,0"
                                          Fill="{DynamicResource PrimaryBrush}"
                                          VerticalAlignment="Center"/>
-                                <controls:SelectableTextBlock Text="{Binding Path=StateText, Mode=OneWay}"
-                                                              Foreground="{DynamicResource TextSecondaryBrush}"
-                                                              MaxWidth="60"
-                                                              TextTrimming="CharacterEllipsis"
-                                                              VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Path=StateText, Mode=OneWay}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           MaxWidth="60"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal"
                                         VerticalAlignment="Center"
@@ -366,16 +213,20 @@
                                          Margin="0,0,7,0"
                                          Fill="{DynamicResource DangerForegroundBrush}"
                                          VerticalAlignment="Center"/>
-                                <controls:SelectableTextBlock Text="{Binding Path=RecordingStatusText, Mode=OneWay}"
-                                                              Foreground="{DynamicResource DangerForegroundBrush}"
-                                                              MaxWidth="60"
-                                                              TextTrimming="CharacterEllipsis"
-                                                              ToolTip="{Binding RecordingStatusText}"
-                                                              VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Path=RecordingStatusText, Mode=OneWay}"
+                                           Foreground="{DynamicResource DangerForegroundBrush}"
+                                           MaxWidth="60"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding RecordingStatusText}"
+                                           VerticalAlignment="Center"/>
                             </StackPanel>
                         </Grid>
 
-                        <Border Style="{StaticResource TopToolbarSeparatorStyle}"/>
+                        <Separator Width="20" Margin="5,0" VerticalAlignment="Center">
+                            <Separator.LayoutTransform>
+                                <RotateTransform Angle="90"/>
+                            </Separator.LayoutTransform>
+                        </Separator>
 
                         <Menu Background="Transparent"
                               BorderThickness="0"
@@ -383,24 +234,27 @@
                               VerticalAlignment="Center"
                               AutomationProperties.Name="应用操作">
                             <MenuItem Header="设置"
-                                      Tag="&#xE713;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      Command="{Binding SettingsCommand}"/>
+                                      Command="{Binding SettingsCommand}">
+                                <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE713;"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem x:Name="LogsMenuItem"
                                       Header="日志"
-                                      Tag="&#xE756;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      Command="{Binding ToggleOutputPaneCommand}"/>
+                                      Command="{Binding ToggleOutputPaneCommand}">
+                                <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE756;"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem Header="帮助"
-                                      Tag="&#xE897;"
                                       Style="{StaticResource TopCategoryMenuItemStyle}"
-                                      Command="{Binding HelpCommand}"/>
+                                      Command="{Binding HelpCommand}">
+                                <MenuItem.Icon><TextBlock Style="{StaticResource MenuIconStyle}" Text="&#xE897;"/></MenuItem.Icon>
+                            </MenuItem>
                         </Menu>
                     </StackPanel>
                 </Grid>
             </Border>
             <Border Background="{DynamicResource EditorCanvasBackgroundBrush}">
-                <wv2:WebView2 x:Name="EditorWebView" DefaultBackgroundColor="#FFFFFF"/>
+                <wv2:WebView2 x:Name="EditorWebView" DefaultBackgroundColor="White"/>
             </Border>
         </DockPanel>
     </Grid>

@@ -1,22 +1,91 @@
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
-test('可选择只读文本的动态 Text 绑定必须显式使用 OneWay', () => {
-  const viewsDirectory = resolve('..', 'GameFlowStudio.Desktop', 'Views')
-  const selectableBinding = /<controls:SelectableTextBlock\b[^>]*\bText="\{Binding[^"]*}"[^>]*\/?>/g
+test('全局原生资源精简并移除废弃控件和样式', () => {
+  const desktopDirectory = resolve('..', 'GameFlowStudio.Desktop')
+  const viewsDirectory = resolve(desktopDirectory, 'Views')
+  const app = readFileSync(resolve(desktopDirectory, 'App.xaml'), 'utf8')
+  const mainWindow = readFileSync(resolve(viewsDirectory, 'MainWindow.xaml'), 'utf8')
+  const mainWindowCode = readFileSync(resolve(viewsDirectory, 'MainWindow.xaml.cs'), 'utf8')
+  const viewFiles = readdirSync(viewsDirectory).filter(name => name.endsWith('.xaml'))
+  const viewXaml = viewFiles
+    .map(name => readFileSync(resolve(viewsDirectory, name), 'utf8'))
+    .join('\n')
+  const desktopUi = `${app}\n${viewXaml}\n${mainWindowCode}`
+  const buttonStyle = app.match(/<Style TargetType="Button">[\s\S]*?<\/Style>/)?.[0]
 
-  for (const fileName of readdirSync(viewsDirectory).filter(name => name.endsWith('.xaml'))) {
+  assert.ok(buttonStyle, '应保留全局 Button 的基础样式')
+  assert.doesNotMatch(buttonStyle, /Template|FocusVisualStyle|Background|Foreground|BorderBrush|Cursor/)
+  assert.match(buttonStyle, /Margin|Padding|MinHeight/)
+  assert.match(app, /SystemColors\./)
+  assert.match(app, /SystemFonts\.MessageFontFamily/)
+  assert.doesNotMatch(app, /#[0-9A-Fa-f]{3,8}/)
+  assert.doesNotMatch(app, /ControlTemplate/)
+  assert.doesNotMatch(
+    desktopUi,
+    /SelectableTextBlock|xmlns:controls|PaneHeaderButton|StepButtonStyle|VerticalGridSplitter|HorizontalGridSplitter|TopToolbarButtonStyle|TopToolbarRunButtonStyle|TopToolbarDangerButtonStyle|TopToolbarSeparatorStyle|MenuIconHeaderTemplate/,
+  )
+  assert.equal(existsSync(resolve(desktopDirectory, 'Controls', 'SelectableTextBlock.cs')), false)
+})
+
+test('无需复制的文本使用 TextBlock，复制内容使用原生只读 TextBox', () => {
+  const desktopDirectory = resolve('..', 'GameFlowStudio.Desktop')
+  const viewsDirectory = resolve(desktopDirectory, 'Views')
+  const app = readFileSync(resolve(desktopDirectory, 'App.xaml'), 'utf8')
+  const propertiesWindow = readFileSync(resolve(viewsDirectory, 'PropertiesWindow.xaml'), 'utf8')
+  const logWindow = readFileSync(resolve(viewsDirectory, 'LogWindow.xaml'), 'utf8')
+
+  assert.match(app, /<Style x:Key="ReadOnlyTextBoxStyle" TargetType="TextBox"/)
+  assert.match(app, /<Setter Property="IsReadOnly" Value="True"\s*\/>/)
+  assert.equal([...propertiesWindow.matchAll(/Style="\{StaticResource ReadOnlyTextBoxStyle\}"/g)].length, 2)
+  assert.match(
+    propertiesWindow,
+    /Style="\{StaticResource ReadOnlyTextBoxStyle\}"\s+Text="\{Binding ActiveScriptId, Mode=OneWay\}"/,
+  )
+  assert.match(
+    propertiesWindow,
+    /Style="\{StaticResource ReadOnlyTextBoxStyle\}"\s+Text="\{Binding SelectedNode\.Id, Mode=OneWay\}"/,
+  )
+  assert.equal([...logWindow.matchAll(/Style="\{StaticResource ReadOnlyTextBoxStyle\}"/g)].length, 1)
+  assert.match(
+    logWindow,
+    /Style="\{StaticResource ReadOnlyTextBoxStyle\}"\s+Text="\{Binding Path=DisplayText, Mode=OneWay\}"/,
+  )
+})
+
+test('顶部菜单使用原生图标、标题与分隔符并保持现有布局', () => {
+  const desktopDirectory = resolve('..', 'GameFlowStudio.Desktop')
+  const mainWindow = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml'), 'utf8')
+  const mainWindowCode = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml.cs'), 'utf8')
+
+  assert.doesNotMatch(mainWindow, /ControlTemplate|HeaderTemplate|MenuIconHeaderTemplate|TopToolbarSeparatorStyle/)
+  assert.ok([...mainWindow.matchAll(/<MenuItem\.Icon>/g)].length >= 20)
+  assert.match(mainWindow, /<Separator\/>/)
+  assert.equal([...mainWindow.matchAll(/<Separator Width="20"/g)].length, 2)
+  assert.equal([...mainWindow.matchAll(/<RotateTransform Angle="90"\/>/g)].length, 2)
+  assert.match(mainWindowCode, /Icon = CreateMenuIcon\(icon\)/)
+  assert.match(mainWindowCode, /menuItem\.Icon = CreateMenuIcon\(item\.Icon\)/)
+  assert.doesNotMatch(mainWindowCode, /Tag = icon/)
+})
+
+test('宿主界面仅保留拾取覆盖层所需的透明硬编码颜色', () => {
+  const desktopDirectory = resolve('..', 'GameFlowStudio.Desktop')
+  const viewsDirectory = resolve(desktopDirectory, 'Views')
+  const viewFiles = readdirSync(viewsDirectory).filter(name => name.endsWith('.xaml'))
+  const hardcodedColors = new Set<string>()
+
+  for (const fileName of viewFiles) {
     const xaml = readFileSync(resolve(viewsDirectory, fileName), 'utf8')
-    for (const tag of xaml.matchAll(selectableBinding)) {
-      assert.match(
-        tag[0],
-        /\bMode\s*=\s*OneWay\b/,
-        `${fileName} 中 SelectableTextBlock 的动态 Text 绑定必须显式设置 Mode=OneWay：${tag[0]}`,
-      )
-    }
+    for (const match of xaml.matchAll(/#[0-9A-Fa-f]{3,8}\b/g))
+      hardcodedColors.add(match[0].toUpperCase())
   }
+
+  assert.deepEqual([...hardcodedColors].sort(), ['#01000000', '#18000000'])
+  assert.match(readFileSync(resolve(viewsDirectory, 'ColorPickerWindow.xaml'), 'utf8'), /MagnifierImage/)
+  assert.match(readFileSync(resolve(viewsDirectory, 'CoordinatePickerWindow.xaml'), 'utf8'), /CoordinateText/)
+  assert.match(readFileSync(resolve(viewsDirectory, 'RectanglePickerWindow.xaml'), 'utf8'), /SelectionRectangle/)
 })
 
 test('前后台模式只在脚本属性中提供且不显示提示', () => {
