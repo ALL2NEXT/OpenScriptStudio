@@ -145,8 +145,8 @@ export function fromDocument(document: EditorScriptDocument): WorkflowGraph {
       id: node.id,
       type: 'gameNode',
       position: { x: position.x, y: position.y },
-      width: position.width,
-      height: position.height,
+      width: position.width ?? undefined,
+      height: position.height ?? undefined,
       hidden: group?.collapsed ?? false,
       data: {
         nodeType: node.type,
@@ -172,18 +172,27 @@ export function fromDocument(document: EditorScriptDocument): WorkflowGraph {
   }))
   return {
     nodes: [...groupNodes, ...graphNodes],
-    edges: document.workflow.edges.flatMap(edge => {
-      const sourceGroup = groupByNode.get(edge.source)
-      const targetGroup = groupByNode.get(edge.target)
-      if (sourceGroup?.collapsed && sourceGroup.id === targetGroup?.id) return []
-      return [{
-        ...edge,
-        source: sourceGroup?.collapsed ? sourceGroup.id : edge.source,
-        target: targetGroup?.collapsed ? targetGroup.id : edge.target,
-        type: 'smoothstep',
-      }]
-    }),
+    edges: document.workflow.edges.map(edge => ({ ...edge, type: 'smoothstep' })),
   }
+}
+
+// Only React Flow sees projected endpoints. Selection and deletion use the real edge ID.
+export function displayEdges(nodes: GameFlowNode[], edges: Edge[]): Edge[] {
+  const collapsed = new Map<string, string>()
+  for (const { data: { group } } of nodes) {
+    if (group?.collapsed) for (const id of group.nodeIds) collapsed.set(id, group.id)
+  }
+  return edges.flatMap(edge => {
+    const source = collapsed.get(edge.source)
+    const target = collapsed.get(edge.target)
+    if (source && source === target) return []
+    return [{
+      ...edge,
+      ...(source && { source, sourceHandle: 'output' }),
+      ...(target && { target, targetHandle: 'input' }),
+      style: { ...edge.style, strokeWidth: 2 },
+    }]
+  })
 }
 
 export function toDocument(
@@ -192,13 +201,13 @@ export function toDocument(
   edges: Edge[],
   viewport?: Viewport,
 ): EditorScriptDocument {
-  const groups = source.layout.groups ?? []
-  const groupById = new Map(groups.map(group => [group.id, group] as const))
+  const groups = nodes.flatMap(node => node.data.group
+    ? [{ ...node.data.group, position: { ...node.position } }] : [])
   const realEdges: PersistedEdge[] = edges.map(edge => ({
     id: edge.id,
-    source: resolveGroupEndpoint(edge.source, groupById, 'source'),
+    source: edge.source,
     sourceHandle: edge.sourceHandle ?? 'output',
-    target: resolveGroupEndpoint(edge.target, groupById, 'target'),
+    target: edge.target,
     targetHandle: edge.targetHandle ?? 'input',
   }))
   const realNodes = nodes.filter(node => !node.data.group)
@@ -232,14 +241,4 @@ export function toDocument(
       viewport: viewport ?? source.layout.viewport,
     },
   }
-}
-
-function resolveGroupEndpoint(
-  nodeId: string,
-  groups: Map<string, CanvasGroup>,
-  side: 'source' | 'target',
-): string {
-  const group = groups.get(nodeId)
-  if (!group || group.nodeIds.length === 0) return nodeId
-  return side === 'source' ? group.nodeIds[group.nodeIds.length - 1] : group.nodeIds[0]
 }

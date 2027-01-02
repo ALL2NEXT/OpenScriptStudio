@@ -29,6 +29,16 @@ test('全局原生资源精简并移除废弃控件和样式', () => {
   assert.equal(existsSync(resolve(desktopDirectory, 'Controls', 'SelectableTextBlock.cs')), false)
 })
 
+test('启动时自动打开默认项目，命令行项目优先', () => {
+  const desktopDirectory = resolve('..', 'GameFlowStudio.Desktop')
+  const mainWindowCode = readFileSync(resolve(desktopDirectory, 'Views', 'MainWindow.xaml.cs'), 'utf8')
+  const mainViewModel = readFileSync(resolve(desktopDirectory, 'ViewModels', 'MainViewModel.cs'), 'utf8')
+
+  assert.match(mainWindowCode, /if \(!string\.IsNullOrWhiteSpace\(StartupProjectPath\)\)[\s\S]*?LoadStartupProjectAsync\(StartupProjectPath\)[\s\S]*?else[\s\S]*?LoadDefaultProjectAsync\(\)/)
+  assert.match(mainViewModel, /samples", "default-project\.oss"/)
+  assert.match(mainViewModel, /LoadProjectAsync\(path, rememberPath: false, markDirty: false\)/)
+})
+
 test('无需复制的文本使用 TextBlock，复制内容使用原生只读 TextBox', () => {
   const desktopDirectory = resolve('..', 'GameFlowStudio.Desktop')
   const viewsDirectory = resolve(desktopDirectory, 'Views')

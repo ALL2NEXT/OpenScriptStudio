@@ -11,7 +11,7 @@ internal static class ProjectFactory
         var project = new Project { Metadata = new ProjectMetadata { Id = PersistentIds.NewProjectId() } };
         var script = CreateScript("主流程", PersistentIds.NewScriptId());
         project.Scripts.Add(script);
-        return new ProjectSession(project, new ProjectAssetStore(), filePath: null, revision: 1, savedRevision: 0);
+        return new ProjectSession(project, new ProjectAssetStore(), filePath: null, revision: 1, savedRevision: 1);
     }
 
     public static Script CreateScript(string name, string? id = null)

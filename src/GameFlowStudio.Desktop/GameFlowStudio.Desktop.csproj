@@ -36,6 +36,7 @@
              CopyToPublishDirectory="PreserveNewest"
              Condition="Exists('EditorAssets\index.html')" />
     <Content Include="..\..\samples\basic-example.oss" Link="samples\basic-example.oss" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\samples\default-project.oss" Link="samples\default-project.oss" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="CopyRuntimeWorkerToDesktopOutput" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true' and '$(IsCrossTargetingBuild)' != 'true'">

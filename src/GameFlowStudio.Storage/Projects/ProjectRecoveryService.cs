@@ -57,9 +57,9 @@ public sealed class ProjectRecoveryService : IProjectRecoveryService
         var canonical = Path.GetFullPath(originalPath);
         var recoveryPath = Path.Combine(RecoveryDirectory, $"{Key(canonical)}.oss");
         if (!File.Exists(recoveryPath)) return null;
-        var metadata = await ReadMetadataAsync(recoveryPath + ".json", cancellationToken).ConfigureAwait(false)
-            ?? new RecoveryMetadata(canonical, 0, File.GetLastWriteTimeUtc(recoveryPath));
-        if (!string.Equals(Path.GetFullPath(metadata.OriginalPath), canonical, PathComparison))
+        var metadata = await ReadMetadataAsync(recoveryPath + ".json", cancellationToken).ConfigureAwait(false);
+        if (metadata is null || string.IsNullOrWhiteSpace(metadata.OriginalPath) || metadata.Revision < 1) return null;
+        if (!string.Equals(metadata.OriginalPath, canonical, PathComparison))
             return null;
         if (File.Exists(canonical) && metadata.SavedAt.UtcDateTime <= File.GetLastWriteTimeUtc(canonical))
             return null;
@@ -83,7 +83,7 @@ public sealed class ProjectRecoveryService : IProjectRecoveryService
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     private static string Key(string fullPath) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fullPath))).ToLowerInvariant();
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(OperatingSystem.IsWindows() ? fullPath.ToUpperInvariant() : fullPath))).ToLowerInvariant();
 
     private static async Task WriteMetadataAsync(string path, RecoveryMetadata metadata, CancellationToken cancellationToken)
     {

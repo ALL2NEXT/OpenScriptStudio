@@ -19,7 +19,7 @@ OpenScript Studio 是一款 **开放、通用的无代码脚本编辑与运行�
 ## 30 秒开始制作可视化脚本
 
 1. 从 [GitHub Releases](https://github.com/HanJason233/GameFlowStudio/releases/latest) 下载并运行最新的 Windows x64 MSI 安装包。
-2. 打开示例项目，或新建一个带有“开始”和“结束”节点的自动化流程。
+2. 启动后会直接打开自带的默认项目；也可以新建项目、打开已有 `.oss` 文件或浏览示例项目。
 3. 从步骤面板添加节点、拖动连线，按 `F8` 运行，按 `F9` 暂停/继续，按 `F10` 停止。
 
 安装包自带 .NET 运行时；运行电脑需要 Microsoft Edge WebView2 Runtime。

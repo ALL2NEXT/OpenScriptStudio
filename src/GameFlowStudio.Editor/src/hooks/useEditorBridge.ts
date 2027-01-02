@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { postBridgeMessage, subscribeBridge } from '../services/bridge'
 import type { BridgeMessage, EditorScriptDocument, NodeDataUpdate, NodeType } from '../types/workflow'
@@ -27,6 +28,7 @@ export interface EditorContextMenuCommand {
 interface EditorBridgeHandlers {
   exportDocument: () => EditorScriptDocument
   importDocument: (document: EditorScriptDocument) => void
+  currentProjectId: () => string
   currentScriptId: () => string
   addNode: (nodeType: NodeType) => void
   updateNodeData: (nodeId: string, data: NodeDataUpdate) => void
@@ -45,7 +47,7 @@ export function useEditorBridge(handlers: EditorBridgeHandlers): void {
   }, [handlers])
 
   useEffect(() => {
-    const unsubscribe = subscribeBridge((message: BridgeMessage) => routeMessage(message, handlersRef.current))
+    const unsubscribe = subscribeBridge((message: BridgeMessage) => flushSync(() => routeMessage(message, handlersRef.current)))
     postBridgeMessage('editor_ready')
     return unsubscribe
   }, [])
@@ -76,9 +78,17 @@ function routeMessage(message: BridgeMessage, handlers: EditorBridgeHandlers): v
       }
       break
     }
-    case 'request_export_script_document':
+    case 'request_export_script_document': {
       if (!message.requestId) return reject(message.type, 'missing request id')
-      postBridgeMessage('export_script_document', handlers.exportDocument(), message.requestId); break
+      const payload = readRecord(message.payload)
+      if (payload?.projectId !== handlers.currentProjectId() || payload.scriptId !== handlers.currentScriptId()
+        || !Number.isSafeInteger(payload.revision)) {
+        postBridgeMessage('export_script_document', null, message.requestId)
+        return reject(message.type, 'stale export request')
+      }
+      postBridgeMessage('export_script_document', { ...handlers.exportDocument(), revision: payload.revision }, message.requestId)
+      break
+    }
     case 'add_node': {
       const payload = readRecord(message.payload)
       if (!payload || !isNodeType(payload.nodeType)) return reject(message.type, 'invalid node type')
@@ -91,7 +101,8 @@ function routeMessage(message: BridgeMessage, handlers: EditorBridgeHandlers): v
     }
     case 'update_node_data': {
       const payload = readRecord(message.payload)
-      if (!payload || !isNonEmptyString(payload.nodeId) || !isNodeDataUpdate(payload.data))
+      if (payload?.projectId !== handlers.currentProjectId() || payload.scriptId !== handlers.currentScriptId()
+        || !isNonEmptyString(payload.nodeId) || !isNodeDataUpdate(payload.data))
         return reject(message.type, 'invalid node update')
       handlers.updateNodeData(payload.nodeId, payload.data)
       break

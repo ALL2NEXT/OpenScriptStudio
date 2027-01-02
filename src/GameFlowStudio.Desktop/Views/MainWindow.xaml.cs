@@ -33,13 +33,15 @@ public partial class MainWindow : Window
         try
         {
             await _viewModel.InitializeAsync();
-            RebuildScriptMenu();
-            SyncSecondaryWindows();
             Width = Math.Max(MinWidth, _viewModel.Settings.WindowWidth); Height = Math.Max(MinHeight, _viewModel.Settings.WindowHeight);
             if (_viewModel.Settings.WindowLeft.HasValue && _viewModel.Settings.WindowTop.HasValue) { Left = _viewModel.Settings.WindowLeft.Value; Top = _viewModel.Settings.WindowTop.Value; }
-            await _editor.InitializeAsync(EditorWebView);
             if (!string.IsNullOrWhiteSpace(StartupProjectPath))
                 await _viewModel.LoadStartupProjectAsync(StartupProjectPath);
+            else
+                await _viewModel.LoadDefaultProjectAsync();
+            await _editor.InitializeAsync(EditorWebView);
+            RebuildScriptMenu();
+            SyncSecondaryWindows();
         }
         catch (Exception ex) { MessageBox.Show(ex.Message, "启动失败", MessageBoxButton.OK, MessageBoxImage.Error); }
     }

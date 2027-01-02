@@ -20,6 +20,31 @@ public sealed class ProjectStorageTests : IDisposable
     public ProjectStorageTests() => Directory.CreateDirectory(_directory);
 
     [Fact]
+    public async Task SnapshotKeepsJumpTargetsAndImageAfterEditingAndClosingSource()
+    {
+        using var store = new ProjectAssetStore();
+        var original = Png(4, 3);
+        var image = await store.CreateAsync("shared", "imageTemplate", original, CancellationToken.None);
+        var project = CreateProject(store.Assets);
+        var start = project.Scripts[1];
+        start.Workflow.Nodes[1].Type = NodeTypes.Jump;
+        start.Workflow.Nodes[1].Data.Parameters["scriptId"] = ProjectJson.Element("script-one");
+        start.Workflow.Nodes[1].Data.Parameters["actionId"] = ProjectJson.Element("condition");
+        var snapshot = await ExecutionSnapshotBuilder.CreateAsync(project, store, "script-two", 7);
+        await store.ReplaceAsync(image.Id, Png(8, 9), CancellationToken.None);
+        project.Scripts[0].Workflow.Nodes.Clear();
+        project.Scripts.Clear();
+        store.Delete(project, image.Id);
+        store.Dispose();
+
+        Assert.Equal(7, snapshot.Revision);
+        Assert.Equal(2, snapshot.Scripts.Count);
+        Assert.Equal("script-two", snapshot.RequireStartScript().Id);
+        Assert.Equal("condition", snapshot.FindScript("script-one")!.Nodes[1].Id);
+        Assert.Equal(original, Assert.Single(snapshot.Assets).Content);
+    }
+
+    [Fact]
     public async Task CreateSaveCloseReopenRoundTripsProjectScriptsLayoutAndAssets()
     {
         var store = new ProjectAssetStore();
@@ -249,6 +274,37 @@ public sealed class ProjectStorageTests : IDisposable
         {
             opened.Assets.Dispose();
         }
+    }
+
+    [Fact]
+    public async Task FailedFirstSaveReleasesPathForAnotherSession()
+    {
+        using var store = new ProjectAssetStore();
+        var project = CreateProject(store.Assets);
+        var path = Path.Combine(_directory, "blocked.oss");
+        Directory.CreateDirectory(path);
+        await Assert.ThrowsAnyAsync<IOException>(() =>
+            _storage.SaveProjectAsync(new("first", path, 1, project, store), CancellationToken.None));
+        Directory.Delete(path);
+        await _storage.SaveProjectAsync(new("second", path, 1, project, store), CancellationToken.None);
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task MalformedManifestFallsBackToBackupWithoutReleasingOriginalOwnership()
+    {
+        using var store = new ProjectAssetStore();
+        var project = CreateProject(store.Assets);
+        var path = Path.Combine(_directory, "bad-json.oss");
+        await _storage.SaveProjectAsync(new("first", path, 1, project, store), CancellationToken.None);
+        var bytes = await File.ReadAllBytesAsync(path);
+        WriteZip(path, [("manifest.json", "{"u8.ToArray())]);
+        await Assert.ThrowsAsync<InvalidDataException>(() => _storage.OpenProjectAsync(path, "first", CancellationToken.None));
+        await Assert.ThrowsAsync<ProjectFileInUseException>(() => _storage.OpenProjectAsync(path, "second", CancellationToken.None));
+        await File.WriteAllBytesAsync(path + ".bak", bytes);
+        var opened = await _storage.OpenProjectAsync(path, "first", CancellationToken.None);
+        using var assets = opened.Assets;
+        Assert.True(opened.RecoveredFromBackup);
     }
 
     [Fact]

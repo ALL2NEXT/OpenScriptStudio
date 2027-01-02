@@ -1,4 +1,4 @@
-import { nodeTypes, type EditorScriptDocument, type NodeDataUpdate, type NodeType } from './workflow'
+import { nodeTypes, type EditorScriptDocument, type NodeDataUpdate, type NodeType } from './workflow.ts'
 
 const nodeTypeSet = new Set<NodeType>(nodeTypes)
 
@@ -101,8 +101,8 @@ function isEditorLayout(value: unknown): value is EditorScriptDocument['layout']
       || value.viewport.zoom <= 0)) return false
   for (const layout of Object.values(value.nodes)) {
     if (!isRecord(layout) || !isFiniteNumber(layout.x) || !isFiniteNumber(layout.y)) return false
-    if ('width' in layout && layout.width !== undefined && !isFiniteNumber(layout.width)) return false
-    if ('height' in layout && layout.height !== undefined && !isFiniteNumber(layout.height)) return false
+    if (layout.width != null && !isFiniteNumber(layout.width)) return false
+    if (layout.height != null && !isFiniteNumber(layout.height)) return false
   }
   return value.groups.every(isCanvasGroup)
 }

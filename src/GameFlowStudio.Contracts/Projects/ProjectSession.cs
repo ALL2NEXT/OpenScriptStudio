@@ -24,7 +24,7 @@ public sealed class ProjectSession : IDisposable
         Revision = Math.Max(1, revision);
         SavedRevision = Math.Max(0, savedRevision);
         ActiveScriptId = project.Scripts.FirstOrDefault()?.Identity.Id;
-        EditingState = filePath is not null && Revision == SavedRevision ? ProjectEditingState.Open : ProjectEditingState.Editing;
+        EditingState = Revision == SavedRevision ? ProjectEditingState.Open : ProjectEditingState.Editing;
     }
 
     public string SessionId { get; }

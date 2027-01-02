@@ -208,23 +208,13 @@ public sealed class ProjectAssetStore : IProjectAssetStore
         }
     }
 
-    internal void Restore(ProjectAsset asset, ReadOnlyMemory<byte> content)
-    {
-        var info = AssetContentInspector.Inspect(content);
-        if (!string.Equals(info.ContentHash, asset.ContentHash, StringComparison.Ordinal)
-            || !string.Equals(info.Format, asset.Format, StringComparison.Ordinal)
-            || info.SizeBytes != asset.SizeBytes)
-            throw new InvalidDataException($"资源 {asset.Id} 的索引与二进制内容不一致。");
-        lock (_sync)
-        {
-            ThrowIfDisposed();
-            if (_assets.Any(item => item.Id == asset.Id))
-                throw new InvalidDataException($"资源 ID 重复：{asset.Id}。");
-            _assets.Add(Clone(asset));
-            if (!_blobs.ContainsKey(asset.ContentHash))
-                _blobs.Add(asset.ContentHash, new AssetBlob(asset.ContentHash, asset.Format, content.ToArray()));
-        }
-    }
+    // Only used during archive construction, before the store is published.
+    // The reader verifies each distinct blob and transfers ownership of its buffer.
+    internal void RestoreVerifiedBlob(ProjectAsset asset, byte[] content) =>
+        _blobs.Add(asset.ContentHash, new AssetBlob(asset.ContentHash, asset.Format, content));
+
+    internal void RestoreVerifiedIndex(IEnumerable<ProjectAsset> assets) =>
+        _assets.AddRange(assets.Select(Clone));
 
     public void Dispose()
     {

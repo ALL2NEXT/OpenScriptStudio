@@ -19,10 +19,12 @@ public sealed partial class ProjectStorageService(ILogger<ProjectStorageService>
     public const int MaximumJsonBytes = 16 * 1024 * 1024;
     private const long MaximumCompressionRatio = 1000;
 
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> SaveGates = PathDictionary<SemaphoreSlim>();
+    private static readonly SemaphoreSlim[] SaveGates = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
     private static readonly ConcurrentDictionary<string, string> Owners = PathDictionary<string>();
     private static readonly JsonSerializerOptions StrictJsonOptions = new(ProjectJson.Options)
     {
+        AllowDuplicateProperties = false,
+        PropertyNameCaseInsensitive = false,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         ReadCommentHandling = JsonCommentHandling.Disallow,
         AllowTrailingCommas = false
@@ -33,16 +35,14 @@ public sealed partial class ProjectStorageService(ILogger<ProjectStorageService>
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         var fullPath = CanonicalPath(filePath);
         EnsureExtension(fullPath);
-        if (!Owners.TryAdd(fullPath, sessionId)
-            && (!Owners.TryGetValue(fullPath, out var owner) || !string.Equals(owner, sessionId, StringComparison.Ordinal)))
-            throw new ProjectFileInUseException(fullPath);
+        var acquired = AcquireOwnership(fullPath, sessionId);
         try
         {
             return await ReadWithBackupAsync(fullPath, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
-            ReleaseOwnership(fullPath, sessionId);
+            if (acquired) ReleaseOwnership(fullPath, sessionId);
             throw;
         }
     }
@@ -60,18 +60,21 @@ public sealed partial class ProjectStorageService(ILogger<ProjectStorageService>
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SessionId);
         var fullPath = CanonicalPath(request.FilePath);
         EnsureExtension(fullPath);
+        cancellationToken.ThrowIfCancellationRequested();
         var frozen = Freeze(request, out var blobSnapshot);
-        var saveGate = SaveGates.GetOrAdd(fullPath, static _ => new SemaphoreSlim(1, 1));
+        var saveGate = SaveGates[(uint)Owners.Comparer.GetHashCode(fullPath) % SaveGates.Length];
         await saveGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var acquired = false;
         string? tempPath = null;
         try
         {
-            EnsureWriteOwnership(fullPath, request.SessionId);
+            acquired = AcquireOwnership(fullPath, request.SessionId);
             var directory = Path.GetDirectoryName(fullPath) ?? throw new InvalidOperationException("无法确定项目目录。");
             Directory.CreateDirectory(directory);
             tempPath = Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
             await WriteArchiveAsync(tempPath, frozen, blobSnapshot, cancellationToken).ConfigureAwait(false);
             await VerifyArchiveAsync(tempPath, frozen.Metadata.UpdatedAt, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             CommitTemporaryFile(tempPath, fullPath);
             tempPath = null;
             logger.LogInformation("项目已保存到 {Path}", fullPath);
@@ -79,6 +82,7 @@ public sealed partial class ProjectStorageService(ILogger<ProjectStorageService>
         }
         catch
         {
+            if (acquired) ReleaseOwnership(fullPath, request.SessionId);
             TryDelete(tempPath);
             throw;
         }
@@ -140,9 +144,9 @@ public sealed partial class ProjectStorageService(ILogger<ProjectStorageService>
                     throw new InvalidDataException($"ZIP 包含重复条目：{entry.FullName}。");
                 if (entry.Length < 0 || entry.CompressedLength < 0)
                     throw new InvalidDataException("ZIP 条目长度无效。");
-                totalUncompressed = checked(totalUncompressed + entry.Length);
-                if (totalUncompressed > MaximumUncompressedBytes)
+                if (entry.Length > MaximumUncompressedBytes - totalUncompressed)
                     throw new InvalidDataException("ZIP 解压后总大小超出安全上限。");
+                totalUncompressed += entry.Length;
                 if (entry.Length > 16 * 1024 * 1024
                     && entry.CompressedLength > 0
                     && entry.Length / Math.Max(1, entry.CompressedLength) > MaximumCompressionRatio)
@@ -150,9 +154,7 @@ public sealed partial class ProjectStorageService(ILogger<ProjectStorageService>
             }
 
             var manifestEntry = RequireEntry(entries, ProjectFormat.ManifestEntry);
-            using (var document = await ReadJsonDocumentAsync(manifestEntry, cancellationToken).ConfigureAwait(false))
-                ValidateManifestShape(document.RootElement);
-            var manifest = await ReadJsonAsync<OssManifest>(manifestEntry, cancellationToken).ConfigureAwait(false);
+            var manifest = await ReadJsonAsync<OssManifest>(manifestEntry, ValidateManifestShape, cancellationToken).ConfigureAwait(false);
             if (!string.Equals(manifest.Format, ProjectFormat.Identifier, StringComparison.Ordinal)
                 || manifest.FormatVersion != ProjectFormat.Version)
                 throw new InvalidDataException($"不支持的 OSS 格式或版本：{manifest.Format} / {manifest.FormatVersion}。");
@@ -190,12 +192,8 @@ public sealed partial class ProjectStorageService(ILogger<ProjectStorageService>
                 allowed.Add(layoutPath);
                 var workflowEntry = RequireEntry(entries, workflowPath);
                 var layoutEntry = RequireEntry(entries, layoutPath);
-                using (var document = await ReadJsonDocumentAsync(workflowEntry, cancellationToken).ConfigureAwait(false))
-                    ValidateWorkflowShape(document.RootElement);
-                using (var document = await ReadJsonDocumentAsync(layoutEntry, cancellationToken).ConfigureAwait(false))
-                    ValidateLayoutShape(document.RootElement);
-                var workflow = await ReadJsonAsync<OssWorkflowFile>(workflowEntry, cancellationToken).ConfigureAwait(false);
-                var layout = await ReadJsonAsync<OssLayoutFile>(layoutEntry, cancellationToken).ConfigureAwait(false);
+                var workflow = await ReadJsonAsync<OssWorkflowFile>(workflowEntry, ValidateWorkflowShape, cancellationToken).ConfigureAwait(false);
+                var layout = await ReadJsonAsync<OssLayoutFile>(layoutEntry, ValidateLayoutShape, cancellationToken).ConfigureAwait(false);
                 var script = new Script
                 {
                     Identity = new ScriptIdentity { Id = scriptInfo.Id, Name = scriptInfo.Name },
@@ -219,13 +217,11 @@ public sealed partial class ProjectStorageService(ILogger<ProjectStorageService>
             }
 
             var assetIndexEntry = RequireEntry(entries, ProjectFormat.AssetIndexEntry);
-            using (var document = await ReadJsonDocumentAsync(assetIndexEntry, cancellationToken).ConfigureAwait(false))
-                ValidateAssetIndexShape(document.RootElement);
-            var assetIndex = await ReadJsonAsync<OssAssetIndex>(assetIndexEntry, cancellationToken).ConfigureAwait(false);
+            var assetIndex = await ReadJsonAsync<OssAssetIndex>(assetIndexEntry, ValidateAssetIndexShape, cancellationToken).ConfigureAwait(false);
             if (assetIndex.Assets is null) throw new InvalidDataException("资源索引缺少 assets。");
             project.Assets = assetIndex.Assets;
 
-            var blobPaths = new HashSet<string>(StringComparer.Ordinal);
+            ProjectIntegrityValidator.Validate(project);
             var pathByHash = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var asset in project.Assets)
             {
@@ -238,7 +234,6 @@ public sealed partial class ProjectStorageService(ILogger<ProjectStorageService>
                 if (pathByHash.TryGetValue(asset.ContentHash, out var existing) && existing != blobPath)
                     throw new InvalidDataException($"资源哈希 {asset.ContentHash} 对应了不一致的格式。");
                 pathByHash[asset.ContentHash] = blobPath;
-                blobPaths.Add(blobPath);
                 allowed.Add(blobPath);
             }
             foreach (var entryName in entries.Keys)
@@ -246,24 +241,28 @@ public sealed partial class ProjectStorageService(ILogger<ProjectStorageService>
                     throw new InvalidDataException($"OSS 包含非法或未引用条目：{entryName}。");
 
             assetStore = new ProjectAssetStore();
-            foreach (var blobPath in blobPaths.OrderBy(path => path, StringComparer.Ordinal))
+            foreach (var expected in project.Assets.GroupBy(asset => asset.ContentHash, StringComparer.Ordinal))
             {
-                var expected = project.Assets.Where(asset => pathByHash[asset.ContentHash] == blobPath).ToArray();
+                var blobPath = pathByHash[expected.Key];
                 var bytes = await ReadEntryBytesAsync(RequireEntry(entries, blobPath), AssetContentInspector.MaximumAssetBytes, cancellationToken).ConfigureAwait(false);
                 var inspected = AssetContentInspector.Inspect(bytes);
-                var first = expected[0];
+                var first = expected.First();
                 if (inspected.ContentHash != first.ContentHash
                     || inspected.Format != first.Format
                     || expected.Any(asset => asset.SizeBytes != inspected.SizeBytes
                         || asset.Width != inspected.Width || asset.Height != inspected.Height
                         || asset.Format != inspected.Format))
                     throw new InvalidDataException($"资源二进制与索引不一致：{blobPath}。");
-                foreach (var asset in expected) assetStore.Restore(asset, bytes);
+                assetStore.RestoreVerifiedBlob(first, bytes);
             }
-            ProjectIntegrityValidator.Validate(project);
+            assetStore.RestoreVerifiedIndex(project.Assets);
             var result = new StoredProject(project, assetStore, manifest.UpdatedAt);
             assetStore = null;
             return result;
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException("Invalid OSS JSON.", exception);
         }
         finally
         {
@@ -391,47 +390,31 @@ public sealed partial class ProjectStorageService(ILogger<ProjectStorageService>
         }
     }
 
-    private static async Task<JsonDocument> ReadJsonDocumentAsync(ZipArchiveEntry entry, CancellationToken cancellationToken)
+    private static async Task<T> ReadJsonAsync<T>(ZipArchiveEntry entry, Action<JsonElement> validate, CancellationToken cancellationToken)
     {
         var bytes = await ReadEntryBytesAsync(entry, MaximumJsonBytes, cancellationToken).ConfigureAwait(false);
-        return JsonDocument.Parse(bytes, new JsonDocumentOptions
-        {
-            MaxDepth = 64,
-            AllowTrailingCommas = false,
-            CommentHandling = JsonCommentHandling.Disallow
-        });
-    }
-
-    private static async Task<T> ReadJsonAsync<T>(ZipArchiveEntry entry, CancellationToken cancellationToken)
-    {
-        var bytes = await ReadEntryBytesAsync(entry, MaximumJsonBytes, cancellationToken).ConfigureAwait(false);
-        try
-        {
-            return JsonSerializer.Deserialize<T>(bytes, StrictJsonOptions)
-                ?? throw new InvalidDataException($"条目 {entry.FullName} 内容为空。");
-        }
-        catch (JsonException exception)
-        {
-            throw new InvalidDataException($"条目 {entry.FullName} 的 JSON 无效：{exception.Message}", exception);
-        }
+        using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 64, AllowDuplicateProperties = false });
+        validate(document.RootElement);
+        return document.RootElement.Deserialize<T>(StrictJsonOptions)
+            ?? throw new InvalidDataException($"条目 {entry.FullName} 内容为空。");
     }
 
     private static async Task<byte[]> ReadEntryBytesAsync(ZipArchiveEntry entry, int maximumBytes, CancellationToken cancellationToken)
     {
         if (entry.Length > maximumBytes) throw new InvalidDataException($"ZIP 条目 {entry.FullName} 超出大小限制。");
         await using var input = entry.Open();
-        using var output = new MemoryStream(entry.Length is > 0 and <= int.MaxValue ? (int)entry.Length : 0);
-        var buffer = new byte[81920];
-        var total = 0;
-        while (true)
+        var bytes = new byte[(int)entry.Length];
+        try
         {
-            var read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (read == 0) break;
-            total = checked(total + read);
-            if (total > maximumBytes) throw new InvalidDataException($"ZIP 条目 {entry.FullName} 实际内容超出大小限制。");
-            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            await input.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
         }
-        return output.ToArray();
+        catch (EndOfStreamException exception)
+        {
+            throw new InvalidDataException($"Truncated ZIP entry: {entry.FullName}", exception);
+        }
+        if (await input.ReadAsync(new byte[1], cancellationToken).ConfigureAwait(false) != 0)
+            throw new InvalidDataException($"Invalid ZIP entry length: {entry.FullName}");
+        return bytes;
     }
 
     private static void ValidateManifestShape(JsonElement root)
@@ -574,11 +557,11 @@ public sealed partial class ProjectStorageService(ILogger<ProjectStorageService>
     private static bool IsSha256(string value) => Sha256Pattern().IsMatch(value);
     private static bool IsAssetFormat(string value) => value is "png" or "jpeg" or "webp" or "bmp";
 
-    private static void EnsureWriteOwnership(string fullPath, string sessionId)
+    private static bool AcquireOwnership(string fullPath, string sessionId)
     {
-        if (!Owners.TryAdd(fullPath, sessionId)
-            && (!Owners.TryGetValue(fullPath, out var owner) || !string.Equals(owner, sessionId, StringComparison.Ordinal)))
-            throw new ProjectFileInUseException(fullPath);
+        if (Owners.TryAdd(fullPath, sessionId)) return true;
+        if (Owners.TryGetValue(fullPath, out var owner) && owner == sessionId) return false;
+        throw new ProjectFileInUseException(fullPath);
     }
 
     private static void ReleaseOwnership(string fullPath, string sessionId)

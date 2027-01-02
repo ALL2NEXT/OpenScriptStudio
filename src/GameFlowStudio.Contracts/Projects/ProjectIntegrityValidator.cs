@@ -18,7 +18,7 @@ public static partial class ProjectIntegrityValidator
         if (project.Metadata is null) throw new ProjectIntegrityException("项目缺少 metadata。");
         RequireObjectId(project.Metadata.Id, "项目 ID");
         if (string.IsNullOrWhiteSpace(project.Metadata.Name)) throw new ProjectIntegrityException("项目名称不能为空。");
-        if (project.Scripts is null) throw new ProjectIntegrityException("scripts 不能为 null。");
+        if (project.Scripts is not { Count: > 0 }) throw new ProjectIntegrityException("项目至少需要一个脚本。");
         if (project.Assets is null) throw new ProjectIntegrityException("assets 不能为 null。");
 
         var scriptIds = new HashSet<string>(StringComparer.Ordinal);
@@ -108,7 +108,7 @@ public static partial class ProjectIntegrityValidator
         {
             if (group is null) throw new ProjectIntegrityException("layout.groups 中不能包含 null。");
             RequireObjectId(group.Id, "卡片组 ID");
-            if (!groupIds.Add(group.Id)) throw new ProjectIntegrityException($"卡片组 ID 重复：{group.Id}。");
+            if (nodeIds.Contains(group.Id) || !groupIds.Add(group.Id)) throw new ProjectIntegrityException($"卡片组 ID 重复：{group.Id}。");
             if (group.Name is null || group.NodeIds is null || group.Position is null || group.Size is null)
                 throw new ProjectIntegrityException($"卡片组 {group.Id} 缺少必要字段。");
             if (!double.IsFinite(group.Position.X) || !double.IsFinite(group.Position.Y)

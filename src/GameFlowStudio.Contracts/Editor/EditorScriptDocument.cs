@@ -48,10 +48,16 @@ public static class EditorDocumentMapper
             || !string.Equals(document.ScriptId, expectedScriptId, StringComparison.Ordinal))
             throw new InvalidOperationException("编辑器返回了其他项目或脚本的数据。");
 
-        var before = JsonSerializer.Serialize(new { target.Workflow, target.Layout }, ProjectJson.Options);
-        target.Workflow = document.Workflow ?? throw new InvalidDataException("编辑器返回的工作流为空。");
-        target.Layout = document.Layout ?? new ScriptLayout();
-        var after = JsonSerializer.Serialize(new { target.Workflow, target.Layout }, ProjectJson.Options);
-        return !string.Equals(before, after, StringComparison.Ordinal);
+        // The host owns settings and variables, even while an editor export is pending.
+        var workflow = document.Workflow ?? throw new InvalidDataException("Missing editor workflow.");
+        var layout = document.Layout ?? throw new InvalidDataException("Missing editor layout.");
+        var before = JsonSerializer.SerializeToUtf8Bytes(new { target.Workflow.Nodes, target.Workflow.Edges, target.Layout }, ProjectJson.Options);
+        var after = JsonSerializer.SerializeToUtf8Bytes(new { workflow.Nodes, workflow.Edges, Layout = layout }, ProjectJson.Options);
+        if (before.AsSpan().SequenceEqual(after)) return false;
+
+        target.Workflow.Nodes = ProjectJson.Clone(workflow.Nodes);
+        target.Workflow.Edges = ProjectJson.Clone(workflow.Edges);
+        target.Layout = ProjectJson.Clone(layout);
+        return true;
     }
 }

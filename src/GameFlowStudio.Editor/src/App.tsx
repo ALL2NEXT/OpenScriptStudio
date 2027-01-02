@@ -19,7 +19,7 @@ import { useEditorScriptDocument } from './hooks/useEditorScriptDocument'
 import { GameNodeView } from './nodes/GameNode'
 import { GroupNodeView } from './nodes/GroupNode'
 import { postBridgeMessage } from './services/bridge'
-import type { GameFlowNode } from './types/workflow'
+import { displayEdges, type GameFlowNode } from './types/workflow'
 
 interface RightSelectionState {
   pointerId: number
@@ -53,8 +53,8 @@ function EditorCanvas() {
     complexBackground,
   } = useCanvasAppearance()
   const nodeTypes = useMemo(() => ({ gameNode: GameNodeView, groupNode: GroupNodeView }), [])
-  const renderEdges = useMemo(() => edges.map(edge => ({ ...edge, style: { ...edge.style, strokeWidth: 2 } })), [edges])
-  const { copyNodes, pasteNodes, hasCopiedNodes } = useNodeClipboard(document.nodes, document.setNodes, document.readOnly, document.markChanged)
+  const renderEdges = useMemo(() => displayEdges(nodes, edges), [nodes, edges])
+  const { copyNodes, pasteNodes, hasCopiedNodes } = useNodeClipboard(document)
   const selectedNodeIds = useMemo(() => nodes.filter(node => node.selected && !node.data.group).map(node => node.id), [nodes])
   const actionNodeCount = useMemo(() => nodes.filter(node => !node.data.group).length, [nodes])
   const [selectionBox, setSelectionBox] = useState<SelectionBox | null>(null)
@@ -169,6 +169,7 @@ function EditorCanvas() {
   const bridgeHandlers = useMemo(() => ({
     exportDocument: document.exportDocument,
     importDocument: document.importDocument,
+    currentProjectId: () => document.projectId,
     currentScriptId: () => scriptId,
     addNode: document.addNode,
     updateNodeData: document.updateNodeData,
@@ -178,7 +179,7 @@ function EditorCanvas() {
     updateCanvasAppearance: updateAppearance,
     executeContextMenuAction,
     executeCanvasAction,
-  }), [document.addNode, document.clearExecutionState, document.exportDocument, document.importDocument, document.setReadOnly, document.updateExecutionStatus, document.updateNodeData, executeCanvasAction, executeContextMenuAction, scriptId, updateAppearance])
+  }), [document.projectId, document.addNode, document.clearExecutionState, document.exportDocument, document.importDocument, document.setReadOnly, document.updateExecutionStatus, document.updateNodeData, executeCanvasAction, executeContextMenuAction, scriptId, updateAppearance])
 
   useEditorBridge(bridgeHandlers)
 
@@ -237,7 +238,7 @@ function EditorCanvas() {
   const isValidConnection = useCallback((connection: Connection | Edge) => {
     const source = nodes.find(node => node.id === connection.source)
     const target = nodes.find(node => node.id === connection.target)
-    if (!source || !target || source.id === target.id) return false
+    if (!source || !target || source.data.group || target.data.group || source.id === target.id) return false
     if ((!source.data.group && source.data.nodeType === 'end')
       || (!target.data.group && target.data.nodeType === 'start')) return false
     const currentEdgeId = 'id' in connection ? connection.id : undefined
@@ -306,6 +307,12 @@ function EditorCanvas() {
       onConnect={document.onConnect} isValidConnection={isValidConnection} onSelectionChange={onSelectionChange}
       onNodeContextMenu={onNodeContextMenu} onEdgeContextMenu={onEdgeContextMenu} onPaneContextMenu={onPaneContextMenu}
       nodesDraggable={!document.readOnly} nodesConnectable={!document.readOnly} edgesReconnectable={!document.readOnly}
+      onBeforeDelete={async ({ nodes: removed, edges: links }) => ({
+        nodes: removed,
+        edges: links.filter(edge => edge.selected || !removed.some(node =>
+          node.data.group && (edge.source === node.id || edge.target === node.id))),
+      })}
+      onMoveEnd={event => { if (event && !document.readOnly) document.markChanged() }}
       deleteKeyCode={document.readOnly ? null : ['Backspace', 'Delete']}
       proOptions={{ hideAttribution: true }}
       minZoom={.2} maxZoom={1.5}>

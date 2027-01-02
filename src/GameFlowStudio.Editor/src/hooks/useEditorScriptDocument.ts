@@ -58,9 +58,10 @@ export function useEditorScriptDocument() {
   )
 
   const markChanged = useCallback(() => postBridgeMessage('document_changed', {
+    projectId: sourceDocument.projectId,
     scriptId: sourceDocument.scriptId,
     revision: sourceDocument.revision,
-  }), [sourceDocument.revision, sourceDocument.scriptId])
+  }), [sourceDocument.projectId, sourceDocument.revision, sourceDocument.scriptId])
 
   const fitWorkflowView = useCallback((
     viewNodes: GameFlowNode[],
@@ -144,7 +145,11 @@ export function useEditorScriptDocument() {
     setSourceDocument(normalized)
     setNodes(graph.nodes)
     setEdges(graph.edges)
-    if (normalized.layout.viewport) void flow.setViewport(normalized.layout.viewport)
+    if (normalized.layout.viewport) {
+      ++fitToken.current
+      setPendingFit(null)
+      void flow.setViewport(normalized.layout.viewport)
+    }
     else fitWorkflowView(graph.nodes, graph.edges)
   }, [fitWorkflowView, flow, setEdges, setNodes])
 
@@ -204,7 +209,7 @@ export function useEditorScriptDocument() {
   const groupNodes = useCallback((nodeIds: string[]) => {
     if (readOnly || nodeIds.length < 2) return
     const memberIds = [...new Set(nodeIds)].filter(id => nodes.some(node => node.id === id && !node.data.group))
-    if (memberIds.length < 2) return
+    if (memberIds.length < 2 || sourceDocument.layout.groups.some(group => group.nodeIds.some(id => memberIds.includes(id)))) return
     const bounds = flow.getNodesBounds(memberIds)
     const padding = 32
     const group: CanvasGroup = {
@@ -269,7 +274,10 @@ export function useEditorScriptDocument() {
         },
       }))
     }
-    setNodes(current => current.filter(node => !deletedIds.has(node.id) && !deletedGroups.some(group => group.id === node.id)))
+    const revealed = new Set(deletedGroups.flatMap(group => group.nodeIds))
+    setNodes(current => current
+      .filter(node => !deletedIds.has(node.id) && !deletedGroups.some(group => group.id === node.id))
+      .map(node => revealed.has(node.id) ? { ...node, hidden: false } : node))
     setEdges(current => current.filter(edge => !deletedIds.has(edge.source) && !deletedIds.has(edge.target)))
     markChanged()
   }, [markChanged, readOnly, setEdges, setNodes, sourceDocument.layout.groups])
@@ -289,9 +297,11 @@ export function useEditorScriptDocument() {
 
   const onNodesChange = useCallback((changes: NodeChange<GameFlowNode>[]) => {
     const allowed = readOnly ? changes.filter(isReadOnlyNodeChange) : changes
-    applyNodeChanges(allowed)
+    const removed = allowed.flatMap(change => change.type === 'remove' ? [change.id] : [])
+    if (removed.length) deleteNodes(removed)
+    applyNodeChanges(allowed.filter(change => change.type !== 'remove'))
     if (!readOnly && changes.some(isPersistentNodeChange)) markChanged()
-  }, [applyNodeChanges, markChanged, readOnly])
+  }, [applyNodeChanges, deleteNodes, markChanged, readOnly])
 
   const onEdgesChange = useCallback((changes: EdgeChange<Edge>[]) => {
     if (readOnly) return
@@ -312,8 +322,8 @@ export function useEditorScriptDocument() {
   }, [edges, fitWorkflowView, markChanged, nodes, readOnly, setNodes])
 
   return {
-    scriptId: sourceDocument.scriptId,
-    nodes, edges, readOnly, setNodes, setReadOnly, exportDocument, importDocument, addNode,
+    projectId: sourceDocument.projectId, scriptId: sourceDocument.scriptId,
+    setEdges, nodes, edges, readOnly, setNodes, setReadOnly, exportDocument, importDocument, addNode,
     updateNodeData, updateExecutionStatus, clearExecutionState, selectNodes, selectAllNodes, invertNodeSelection,
     groupNodes, toggleGroup, ungroup, deleteNodes, deleteEdges, markChanged,
     onConnect, onNodesChange, onEdgesChange, arrangeNodes,

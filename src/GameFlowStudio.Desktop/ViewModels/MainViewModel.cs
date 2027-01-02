@@ -50,10 +50,10 @@ public sealed class MainViewModel : ObservableObject
     private readonly SemaphoreSlim _recoveryGate = new(1, 1);
     private readonly ConcurrentDictionary<(string ScriptId, string NodeId), byte> _failedExecutionNodes = new();
     private Task _settingsSaveChain = Task.CompletedTask;
+    private (string Id, string ProjectId, List<CopiedAsset> Assets)? _nodeClipboard;
     private ProjectSession _session = ProjectFactory.CreateSession();
     private CancellationTokenSource? _recoverySchedule;
     private Task? _recoveryTask;
-    private string? _rentedFilePath;
     private string _projectName = "未命名项目";
     private string _stateText = "未运行";
     private string _activeNavigationItem = "scripts";
@@ -167,7 +167,7 @@ public sealed class MainViewModel : ObservableObject
             MarkScriptSettingsChanged();
         }
     }
-    public string CurrentFileName => _session.FilePath is null ? "未保存项目.oss" : Path.GetFileName(_session.FilePath);
+    public string CurrentFileName => _session.FilePath is null ? $"{ProjectName}.oss" : Path.GetFileName(_session.FilePath);
     public string CurrentPathText => _session.FilePath ?? "尚未保存到磁盘";
     public string StateText { get => _stateText; private set => Set(ref _stateText, value); }
     public string CurrentNodeText { get => _currentNodeText; private set => Set(ref _currentNodeText, value); }
@@ -429,6 +429,17 @@ public sealed class MainViewModel : ObservableObject
     public Task LoadStartupProjectAsync(string path) =>
         LoadProjectAsync(path, rememberPath: true, markDirty: false);
 
+    public async Task LoadDefaultProjectAsync()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "samples", "default-project.oss");
+        if (!File.Exists(path))
+        {
+            _logger.LogWarning("默认项目模板不存在：{Path}", path);
+            return;
+        }
+        await LoadProjectAsync(path, rememberPath: false, markDirty: false);
+    }
+
     public bool CanClose()
     {
         if (!_runtimeLaunchInProgress
@@ -474,8 +485,16 @@ public sealed class MainViewModel : ObservableObject
                       if (_editorReadOnlyRequested)
                           await SetEditorReadOnlyAsync(true);
                       break;
+                  case "copy_node_assets":
+                      await CopyNodeAssetsAsync(message.Payload);
+                      break;
+                  case "paste_node_assets":
+                      await PasteNodeAssetsAsync(message.Payload);
+                      break;
                   case "document_changed":
                       if (message.Payload.ValueKind == JsonValueKind.Object
+                          && TryReadString(message.Payload, "projectId", out var projectId)
+                          && projectId == _session.Project.Metadata.Id
                           && message.Payload.TryGetProperty("scriptId", out var changedScriptId)
                           && changedScriptId.GetString() == ActiveScriptId)
                       {
@@ -598,7 +617,7 @@ public sealed class MainViewModel : ObservableObject
         if (SelectedNode is null) return;
         if (!NodeParameterCodec.TryParse(SelectedNode.Parameters, out var parameters, out _)) return;
 
-        await _editor.SendAsync("update_node_data", new { nodeId = SelectedNode.Id, data = new { displayName = SelectedNode.DisplayName, parameters } });
+        await _editor.SendAsync("update_node_data", new { projectId = _session.Project.Metadata.Id, scriptId = ActiveScriptId, nodeId = SelectedNode.Id, data = new { displayName = SelectedNode.DisplayName, parameters } });
     }
 
     private async Task PickCoordinateAsync()
@@ -774,15 +793,23 @@ public sealed class MainViewModel : ObservableObject
     private async Task NewAsync()
     {
         if (_session.HasUnsavedChanges && !_dialogs.ConfirmDiscardChanges()) return;
-        CancelRecoverySchedule();
-        await CloseCurrentSessionAsync();
-        _session = ProjectFactory.CreateSession();
-        ProjectName = _session.Project.Metadata.Name;
-        Raise(nameof(CurrentFileName));
-        Raise(nameof(CurrentPathText));
+        var candidate = ProjectFactory.CreateSession();
+        try
+        {
+            await ImportEditorDocumentAsync(EditorDocumentMapper.Create(candidate.Project, candidate.ActiveScript!, candidate.Revision));
+            await CloseCurrentSessionAsync();
+        }
+        catch
+        {
+            candidate.Dispose();
+            throw;
+        }
+        _session = candidate;
+        RefreshScripts();
+        RefreshScriptSettings();
+        RefreshSessionState();
         SelectedNode = null;
         IsScriptPropertiesVisible = false;
-        await _editor.SendAsync(EditorProtocol.LoadScriptDocument, CreateEditorDocument(ActiveScript));
         if (IsProjectFilesPaneVisible) ToggleProjectFilesPane();
     }
 
@@ -842,6 +869,7 @@ public sealed class MainViewModel : ObservableObject
             project.Assets = copiedStore.Assets.ToList();
             var candidateSession = new ProjectSession(project, copiedStore, filePath: null, revision: 1, savedRevision: 0);
             var activeScript = project.FindScript(activeScriptId) ?? project.Scripts[0];
+            candidateSession.SelectScript(activeScript.Identity.Id);
             var document = EditorDocumentMapper.Create(project, activeScript, candidateSession.Revision);
             await ImportEditorDocumentAsync(document);
             await CloseCurrentSessionAsync();
@@ -883,46 +911,71 @@ public sealed class MainViewModel : ObservableObject
         bool rememberPath = true,
         bool markDirty = false)
     {
+        var reopening = rememberPath && string.Equals(Path.GetFullPath(path), _session.FilePath, StringComparison.OrdinalIgnoreCase);
+        var sessionId = reopening ? _session.SessionId : Guid.NewGuid().ToString("N");
+        OpenedProject? opened = null;
         try
         {
-            var sessionId = Guid.NewGuid().ToString("N");
-            var opened = await _storage.OpenProjectAsync(path, sessionId, CancellationToken.None);
-            var recovery = markDirty ? null : await _recovery.FindRecoveryAsync(path, CancellationToken.None);
-            if (recovery is not null)
+            opened = rememberPath
+                ? await _storage.OpenProjectAsync(path, sessionId, CancellationToken.None)
+                : await _storage.LoadProjectAsync(path, CancellationToken.None);
+            var revision = 1L;
+            var dirty = markDirty || opened.RecoveredFromBackup;
+            if (!rememberPath)
             {
-                var recovered = await _storage.LoadProjectAsync(recovery.RecoveryPath, CancellationToken.None);
-                opened.Assets.Dispose();
-                opened = recovered with
-                {
-                    FilePath = opened.FilePath,
-                    RecoveredFromBackup = false
-                };
-                _logger.LogWarning("已恢复 {Path} 的未保存恢复快照", path);
+                opened.Project.Metadata.Id = PersistentIds.NewProjectId();
+                opened.Project.Metadata.CreatedAt = opened.Project.Metadata.UpdatedAt = DateTimeOffset.UtcNow;
             }
-            var revision = recovery is null ? 1 : Math.Max(1, recovery.Revision);
-            var savedRevision = recovery is null && !markDirty ? revision : 0;
-            var session = new ProjectSession(
-                opened.Project,
-                opened.Assets,
-                rememberPath ? opened.FilePath : null,
-                sessionId,
-                revision,
-                savedRevision);
+            else if (!reopening && !markDirty)
+            {
+                try
+                {
+                    var recovery = await _recovery.FindRecoveryAsync(path, CancellationToken.None);
+                    if (recovery is not null)
+                    {
+                        var recovered = await _storage.LoadProjectAsync(recovery.RecoveryPath, CancellationToken.None);
+                        if (recovered.Project.Metadata.Id == opened.Project.Metadata.Id
+                            && recovered.UpdatedAt == recovery.SavedAt && !recovered.RecoveredFromBackup)
+                        {
+                            opened.Assets.Dispose();
+                            opened = recovered with { FilePath = opened.FilePath };
+                            revision = recovery.Revision;
+                            dirty = true;
+                            _logger.LogWarning("已恢复 {Path} 的未保存恢复快照", path);
+                        }
+                        else recovered.Assets.Dispose();
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
+                {
+                    _logger.LogWarning(ex, "恢复快照不可用，继续打开正式项目 {Path}", path);
+                }
+            }
+            var session = new ProjectSession(opened.Project, opened.Assets, rememberPath ? opened.FilePath : null,
+                sessionId, revision, dirty ? 0 : revision);
             if (opened.RecoveredFromBackup) _logger.LogWarning("项目 {Path} 主文件无效，已从 .bak 恢复", path);
-            await CloseCurrentSessionAsync();
+            if (_editor.IsReady)
+                await ImportEditorDocumentAsync(EditorDocumentMapper.Create(session.Project, session.ActiveScript!, revision));
+            await CloseCurrentSessionAsync(keepOwnership: reopening);
             _session = session;
-            _rentedFilePath = opened.FilePath;
+            opened = null;
             RefreshScripts();
             RefreshScriptSettings();
-            ProjectName = opened.Project.Metadata.Name;
-            Raise(nameof(CurrentFileName));
-            Raise(nameof(CurrentPathText));
+            RefreshSessionState();
             SelectedNode = null;
-            await _editor.SendAsync(EditorProtocol.LoadScriptDocument, CreateEditorDocument(ActiveScript));
+            IsScriptPropertiesVisible = false;
             _logger.LogInformation("已打开项目 {Path}", path);
             if (IsProjectFilesPaneVisible) ToggleProjectFilesPane();
         }
         catch (Exception ex) { ReportOperationError(ex, "打开项目失败"); }
+        finally
+        {
+            if (opened is not null)
+            {
+                opened.Assets.Dispose();
+                if (rememberPath && !reopening) await _storage.ReleaseProjectAsync(opened.FilePath, sessionId);
+            }
+        }
     }
 
     private async Task SaveAsync(bool saveAs)
@@ -938,18 +991,19 @@ public sealed class MainViewModel : ObservableObject
             try
             {
                 var receipt = await _storage.SaveProjectAsync(
-                    new ProjectSaveRequest(_session.SessionId, path, revision, ProjectJson.Clone(project), _session.Assets),
+                    new ProjectSaveRequest(_session.SessionId, path, revision, project, _session.Assets),
                     CancellationToken.None);
-                var previousOwnedPath = _rentedFilePath;
+                var previousOwnedPath = _session.FilePath;
                 _session.MarkSaved(receipt.Revision, receipt.FilePath);
-                _rentedFilePath = receipt.FilePath;
-                if (previousOwnedPath is not null
-                    && !string.Equals(previousOwnedPath, receipt.FilePath, StringComparison.OrdinalIgnoreCase))
-                    await _storage.ReleaseProjectAsync(previousOwnedPath, _session.SessionId);
                 CancelRecoverySchedule();
                 await WaitForRecoveryTaskAsync();
-                if (_session.FilePath is not null)
-                    await _recovery.DeleteRecoveryAsync(_session.FilePath, CancellationToken.None);
+                if (previousOwnedPath is not null
+                    && !string.Equals(previousOwnedPath, receipt.FilePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    await _recovery.DeleteRecoveryAsync(previousOwnedPath, CancellationToken.None);
+                    await _storage.ReleaseProjectAsync(previousOwnedPath, _session.SessionId);
+                }
+                await _recovery.DeleteRecoveryAsync(receipt.FilePath, CancellationToken.None);
                 RefreshSessionState();
                 if (_session.HasUnsavedChanges) ScheduleRecoverySnapshot();
             }
@@ -1195,6 +1249,7 @@ public sealed class MainViewModel : ObservableObject
         await CommitActiveEditorAsync();
         var name = CreateScriptName();
         var script = ProjectFactory.CreateScript(name, PersistentIds.NewScriptId());
+        await ImportEditorDocumentAsync(CreateEditorDocument(script));
         _session.Project.Scripts.Add(script);
         _session.SelectScript(script.Identity.Id);
         _session.Touch();
@@ -1203,8 +1258,54 @@ public sealed class MainViewModel : ObservableObject
         RefreshScriptSettings();
         SelectedNode = null;
         IsScriptPropertiesVisible = true;
-        await _editor.SendAsync(EditorProtocol.LoadScriptDocument, CreateEditorDocument(script));
         if (IsScriptListPaneVisible) ToggleScriptListPane();
+    }
+
+    private async Task CopyNodeAssetsAsync(JsonElement payload)
+    {
+        _nodeClipboard = null;
+        if (!TryReadString(payload, "clipboardId", out var id)
+            || !TryReadString(payload, "projectId", out var projectId) || projectId != _session.Project.Metadata.Id
+            || !payload.TryGetProperty("assetIds", out var ids) || ids.ValueKind != JsonValueKind.Array) return;
+
+        var session = _session;
+        var metadata = session.Assets.Assets.ToDictionary(asset => asset.Id, StringComparer.Ordinal);
+        var assets = new List<CopiedAsset>();
+        foreach (var assetId in ids.EnumerateArray().Select(item => item.GetString()).Distinct())
+        {
+            if (assetId is null || !metadata.TryGetValue(assetId, out var asset)) continue;
+            var resolved = await session.Assets.ResolveAsync(assetId, CancellationToken.None);
+            if (resolved is not null) assets.Add(new(asset, resolved.Content.ToArray()));
+        }
+        if (_session == session) _nodeClipboard = (id, projectId, assets);
+    }
+
+    private async Task PasteNodeAssetsAsync(JsonElement payload)
+    {
+        if (_nodeClipboard is not { } package || !IsProjectEditingEnabled
+            || !TryReadString(payload, "clipboardId", out var clipboardId) || clipboardId != package.Id
+            || !TryReadString(payload, "projectId", out var projectId) || projectId != _session.Project.Metadata.Id
+            || !TryReadString(payload, "scriptId", out var scriptId) || scriptId != ActiveScriptId) return;
+        var assetIds = ImportCopiedAssets(package.Assets, package.ProjectId == projectId);
+        if (assetIds.Count > 0)
+        {
+            _session.Touch();
+            ScheduleRecoverySnapshot();
+        }
+        await _editor.SendAsync("node_assets_ready", new { clipboardId, projectId, scriptId, assetIds });
+    }
+
+    private Dictionary<string, string> ImportCopiedAssets(IEnumerable<CopiedAsset> resources, bool sameProject)
+    {
+        var existing = _session.Assets.Assets.Select(asset => asset.Id).ToHashSet(StringComparer.Ordinal);
+        var copied = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var resource in resources)
+        {
+            if (sameProject && existing.Contains(resource.Asset.Id)) continue;
+            copied[resource.Asset.Id] = _session.Assets.CopyAsset(resource.Asset, resource.Content).Id;
+        }
+        SyncProjectAssets();
+        return copied;
     }
 
     private async Task CopyScriptAsync(ScriptListItem? item)
@@ -1238,25 +1339,6 @@ public sealed class MainViewModel : ObservableObject
         var package = _copiedScript;
         var script = ProjectJson.Clone(package.Script);
         var isSameProject = string.Equals(package.SourceProjectId, _session.Project.Metadata.Id, StringComparison.Ordinal);
-        if (!isSameProject)
-        {
-            var copiedResources = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var resource in package.Resources)
-            {
-                var copied = _session.Assets.CopyAsset(resource.Asset, resource.Content);
-                copiedResources[resource.Asset.Id] = copied.Id;
-            }
-            foreach (var node in script.Workflow.Nodes)
-                foreach (var (name, value) in node.Data.Parameters.ToArray())
-                {
-                    if (name.EndsWith("AssetId", StringComparison.OrdinalIgnoreCase)
-                        && value.ValueKind == JsonValueKind.String
-                        && value.GetString() is { } oldAssetId
-                        && copiedResources.TryGetValue(oldAssetId, out var newAssetId))
-                        node.Data.Parameters[name] = ProjectJson.Element(newAssetId);
-                }
-            SyncProjectAssets();
-        }
         var newScriptId = PersistentIds.NewScriptId();
         var nodeIdMap = RegenerateCopiedScriptIds(script, newScriptId);
         RewriteCopiedScriptJumps(
@@ -1265,13 +1347,26 @@ public sealed class MainViewModel : ObservableObject
             newScriptId,
             isSameProject,
             nodeIdMap);
-        script.Identity.Id = newScriptId;
-        script.Identity.Name = CreateScriptCopyName(script.Identity.Name);
-        script.Workflow.Settings.WindowScope ??= new();
-        script.Workflow.Settings.DefaultNodeDelayMs = Math.Clamp(script.Workflow.Settings.DefaultNodeDelayMs, 0, 60000);
+        var copiedResources = ImportCopiedAssets(package.Resources, isSameProject);
+        foreach (var node in script.Workflow.Nodes)
+            foreach (var (name, value) in node.Data.Parameters.ToArray())
+                if (name.EndsWith("AssetId", StringComparison.OrdinalIgnoreCase)
+                    && value.ValueKind == JsonValueKind.String
+                    && value.GetString() is { } oldAssetId
+                    && copiedResources.TryGetValue(oldAssetId, out var newAssetId))
+                    node.Data.Parameters[name] = ProjectJson.Element(newAssetId);
 
-        // 先让编辑器确认新脚本可导入，再提交到项目集合，避免失败后覆盖副本内容。
-        await ImportEditorDocumentAsync(EditorDocumentMapper.Create(_session.Project, script, _session.Revision));
+        script.Identity.Name = CreateScriptCopyName(script.Identity.Name);
+        try
+        {
+            await ImportEditorDocumentAsync(CreateEditorDocument(script));
+        }
+        catch
+        {
+            foreach (var id in copiedResources.Values) _session.Assets.Delete(_session.Project, id);
+            SyncProjectAssets();
+            throw;
+        }
         _session.Project.Scripts.Add(script);
         _session.SelectScript(script.Identity.Id);
         _session.Touch();
@@ -1324,33 +1419,37 @@ public sealed class MainViewModel : ObservableObject
         var index = _session.Project.Scripts.FindIndex(script => script.Identity.Id == item.Id);
         if (index < 0) return;
         var deletingActive = item.Id == ActiveScriptId;
-        _session.Project.Scripts.RemoveAt(index);
         if (deletingActive)
         {
-            var next = _session.Project.Scripts[Math.Min(index, _session.Project.Scripts.Count - 1)];
+            var next = _session.Project.Scripts[index + 1 < _session.Project.Scripts.Count ? index + 1 : index - 1];
+            await ImportEditorDocumentAsync(CreateEditorDocument(next));
             _session.SelectScript(next.Identity.Id);
             RefreshScriptSettings();
             SelectedNode = null;
             IsScriptPropertiesVisible = false;
-            await _editor.SendAsync(EditorProtocol.LoadScriptDocument, CreateEditorDocument(next));
         }
+        _session.Project.Scripts.RemoveAt(index);
         RefreshScripts();
-        _session.Assets.RemoveUnreferenced(_session.Project);
         SyncProjectAssets();
         _session.Touch();
         ScheduleRecoverySnapshot();
     }
 
-    private async Task<Project> CommitActiveEditorAsync()
+    private async Task<Project> CommitActiveEditorAsync(CancellationToken cancellationToken = default)
     {
+        var session = _session;
         var script = ActiveScript;
+        var revision = session.Revision;
         var snapshot = await _editor.RequestAsync<EditorScriptDocument>(
             EditorProtocol.RequestExportScriptDocument,
-            new { scriptId = script.Identity.Id, revision = _session.Revision });
+            new { projectId = session.Project.Metadata.Id, scriptId = script.Identity.Id, revision }, cancellationToken: cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (session != _session || session.ActiveScript != script || snapshot.Revision != revision)
+            throw new InvalidOperationException("导出期间项目或脚本已切换。");
         if (EditorDocumentMapper.Apply(snapshot, script, _session.Project.Metadata.Id, script.Identity.Id))
         {
             _session.Touch();
-            ScheduleRecoverySnapshot();
+            if (cancellationToken == default) ScheduleRecoverySnapshot();
             RefreshScripts();
         }
         return _session.Project;
@@ -1371,7 +1470,7 @@ public sealed class MainViewModel : ObservableObject
         var response = await _editor.RequestAsync<EditorOperationResponse>(
             EditorProtocol.RequestLoadScriptDocument,
             snapshot);
-        if (!response.Success)
+        if (!response.Success || response.ScriptId != snapshot.ScriptId)
             throw new InvalidOperationException(response.Error ?? "编辑器未确认工作流导入。");
     }
 
@@ -1580,7 +1679,7 @@ public sealed class MainViewModel : ObservableObject
                 continue;
             }
 
-            if (!isSameProject)
+            if (!isSameProject && !string.IsNullOrWhiteSpace(targetScriptId))
                 throw new InvalidOperationException(
                     "复制的脚本包含指向其他脚本的跳转，不能直接粘贴到另一个项目。请先复制整个项目，或移除跨脚本跳转。");
         }
@@ -1591,14 +1690,7 @@ public sealed class MainViewModel : ObservableObject
         script.Identity.Id = newScriptId;
         var nodeIdMap = script.Workflow.Nodes.ToDictionary(node => node.Id, _ => PersistentIds.NewNodeId(), StringComparer.Ordinal);
         foreach (var node in script.Workflow.Nodes)
-        {
             node.Id = nodeIdMap[node.Id];
-            if (node.Data.Parameters.TryGetValue("actionId", out var actionValue)
-                && actionValue.ValueKind == JsonValueKind.String
-                && actionValue.GetString() is { } actionId
-                && nodeIdMap.TryGetValue(actionId, out var newActionId))
-                node.Data.Parameters["actionId"] = ProjectJson.Element(newActionId);
-        }
         foreach (var edge in script.Workflow.Edges)
         {
             edge.Id = PersistentIds.NewEdgeId();
@@ -2231,11 +2323,22 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    private string? ResolveSavePath(bool saveAs) =>
-        saveAs || _session.FilePath is null ? _dialogs.SaveProject(_session.FilePath) : _session.FilePath;
+    private string? ResolveSavePath(bool saveAs)
+    {
+        if (!saveAs && _session.FilePath is not null) return _session.FilePath;
+        var suggestedPath = _session.FilePath;
+        if (suggestedPath is null)
+        {
+            var directory = string.IsNullOrWhiteSpace(Settings.DefaultProjectDirectory)
+                ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                : Settings.DefaultProjectDirectory;
+            suggestedPath = Path.Combine(directory, $"{ProjectName}.oss");
+        }
+        return _dialogs.SaveProject(suggestedPath);
+    }
 
     private void SyncProjectAssets() =>
-        _session.Project.Assets = _session.Assets.ExportSnapshot().Assets.ToList();
+        _session.Project.Assets = _session.Assets.Assets.ToList();
 
     private void RefreshSessionState()
     {
@@ -2322,9 +2425,14 @@ public sealed class MainViewModel : ObservableObject
         {
             await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
             if (_session.FilePath is null || !_session.HasUnsavedChanges) return;
-            await CommitActiveEditorAsync();
+            if (_isProjectOperationInProgress)
+            {
+                ScheduleRecoverySnapshot();
+                return;
+            }
+            await CommitActiveEditorAsync(cancellationToken);
             SyncProjectAssets();
-            if (!await _recoveryGate.WaitAsync(0, cancellationToken)) return;
+            await _recoveryGate.WaitAsync(cancellationToken);
             try
             {
                 await _recovery.SaveRecoveryAsync(
@@ -2332,7 +2440,7 @@ public sealed class MainViewModel : ObservableObject
                         _session.SessionId,
                         _session.FilePath,
                         _session.Revision,
-                        ProjectJson.Clone(_session.Project),
+                        _session.Project,
                         _session.Assets),
                     cancellationToken);
             }
@@ -2345,14 +2453,16 @@ public sealed class MainViewModel : ObservableObject
         catch (Exception exception) { _logger.LogWarning(exception, "写入自动恢复快照失败"); }
     }
 
-    private async Task CloseCurrentSessionAsync()
+    private async Task CloseCurrentSessionAsync(bool keepOwnership = false)
     {
         CancelRecoverySchedule();
         await WaitForRecoveryTaskAsync();
-        var ownedPath = _rentedFilePath ?? _session.FilePath;
-        if (ownedPath is not null)
-            await _storage.ReleaseProjectAsync(ownedPath, _session.SessionId);
-        _rentedFilePath = null;
+        if (_session.FilePath is { } ownedPath)
+        {
+            if (_session.HasUnsavedChanges)
+                await _recovery.DeleteRecoveryAsync(ownedPath, CancellationToken.None);
+            if (!keepOwnership) await _storage.ReleaseProjectAsync(ownedPath, _session.SessionId);
+        }
         _runtime.ClearLoadedInput();
         _session.Close();
     }
@@ -2434,7 +2544,7 @@ public sealed class MainViewModel : ObservableObject
         _dialogs.ShowError(exception.Message);
     }
 
-    private sealed record EditorOperationResponse(bool Success, string? Error);
+    private sealed record EditorOperationResponse(bool Success, string? Error, string? ScriptId);
     private sealed record EditorReadOnlyResponse(bool Success, bool ReadOnly, string? Error);
     private sealed record CopiedAsset(ProjectAsset Asset, byte[] Content);
     private sealed record CopiedProjectPackage(Project Project, IReadOnlyList<CopiedAsset> Assets, string ActiveScriptId);

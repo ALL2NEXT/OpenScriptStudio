@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <None Include="..\..\samples\basic-example.oss" Link="samples\basic-example.oss" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\samples\default-project.oss" Link="samples\default-project.oss" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
